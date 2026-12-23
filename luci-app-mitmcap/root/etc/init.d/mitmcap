@@ -1,0 +1,85 @@
+#!/bin/sh /etc/rc.common
+# Capture service. All settings are passed to the instance as environment variables, so procd restarts it only when a setting actually changes.
+
+START=99
+STOP=05
+USE_PROCD=1
+
+RUN_DIR=/var/run/mitmcap
+
+interface_ip() {
+	ubus -S call "network.interface.$1" status 2>/dev/null |
+		jsonfilter -q -e '@["ipv4-address"][0].address'
+}
+
+append_host() { ignore_hosts="$ignore_hosts${ignore_hosts:+ }$1"; }
+
+start_service() {
+	local enabled ports auto_passthrough max_flows max_mem body_limit save_dir save_max
+	local ignore_hosts='' proxy_ip lan_ip device
+
+	config_load mitmcap
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+
+	proxy_ip=$(uci -q get network.poclab.ipaddr)
+	proxy_ip=${proxy_ip%%/*}
+	device=$(uci -q get network.poclab.device)
+	[ -n "$proxy_ip" ] && [ -n "$device" ] || {
+		logger -t mitmcap -p daemon.warn 'Capture WiFi not created yet, create it on the settings page'
+		return 0
+	}
+	lan_ip=$(interface_ip lan)
+	[ -n "$lan_ip" ] || lan_ip=$(uci -q get network.lan.ipaddr)
+	lan_ip=${lan_ip%% *}
+	lan_ip=${lan_ip%%/*}
+	[ -n "$lan_ip" ] || return 1
+
+	config_get ports main ports ''
+	config_get_bool auto_passthrough main auto_passthrough 0
+	config_get max_flows main max_flows 2000
+	config_get max_mem main max_mem 64
+	config_get body_limit main body_limit 1
+	config_get save_dir main save_dir ''
+	config_get save_max main save_max 1024
+	config_list_foreach main ignore_host append_host
+
+	mkdir -p "$RUN_DIR" /etc/mitmcap/ca
+	chown root:mitmcap "$RUN_DIR"
+	chmod 0770 "$RUN_DIR"
+	# rpcd runs setup with a strict umask, so the directory may have been created without access for the mitmcap user.
+	chmod 0755 /etc/mitmcap
+	chown -R mitmcap:mitmcap /etc/mitmcap/ca
+	chmod 0700 /etc/mitmcap/ca
+	if [ ! -s "$RUN_DIR/token" ]; then
+		(umask 027; hexdump -v -n 24 -e '1/1 "%02x"' /dev/urandom > "$RUN_DIR/token")
+		chown root:mitmcap "$RUN_DIR/token"
+	fi
+
+	procd_open_instance
+	procd_set_param command /usr/libexec/mitmcap/run
+	procd_set_param env \
+		MITMCAP_PROXY_IP="$proxy_ip" MITMCAP_DEVICE="$device" MITMCAP_WEB_IP="$lan_ip" \
+		MITMCAP_HOSTNAME="$(uci -q get system.@system[0].hostname)" \
+		MITMCAP_PORTS="$ports" MITMCAP_IGNORE_HOSTS="$ignore_hosts" \
+		MITMCAP_AUTO_PASSTHROUGH="$auto_passthrough" \
+		MITMCAP_MAX_FLOWS="$max_flows" MITMCAP_MAX_MEM="$max_mem" MITMCAP_BODY_LIMIT="$body_limit" \
+		MITMCAP_SAVE_DIR="$save_dir" MITMCAP_SAVE_MAX="$save_max"
+	procd_set_param respawn 3600 5 0
+	procd_set_param term_timeout 15
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_stopped() {
+	# Normally run has already cleaned up after itself; this is a fallback so leftover rules cannot cut off network access.
+	nft delete table inet mitmcap 2>/dev/null
+	return 0
+}
+
+service_triggers() {
+	procd_add_reload_trigger mitmcap
+	procd_add_reload_interface_trigger lan
+	procd_add_reload_interface_trigger poclab
+}

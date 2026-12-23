@@ -1,0 +1,280 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_Hans\n"
+
+msgid "This project is an exploit for CVE-2026-114015, provided for education and research only. Unauthorized or malicious use is prohibited."
+msgstr "本项目为 CVE-2026-114015 的漏洞利用程序（EXP），仅供学习和研究使用。严禁未经授权或恶意使用。"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Capturing"
+msgstr "抓包中"
+
+msgid "Starting"
+msgstr "启动中"
+
+msgid "%d flows"
+msgstr "%d 条记录"
+
+msgid "Memory: %d MB"
+msgstr "占用内存 %d MB"
+
+msgid "Saving to file"
+msgstr "正在保存到文件"
+
+msgid "Stop capture"
+msgstr "停止抓包"
+
+msgid "Start capture"
+msgstr "开始抓包"
+
+msgid "Passed through undecrypted because of certificate pinning: %d"
+msgstr "因固定证书而临时放行、无法解密的域名：%d 个"
+
+msgid "The capture WiFi has not been created yet."
+msgstr "还没有创建抓包 WiFi。"
+
+msgid "Create it"
+msgstr "去创建"
+
+msgid "Starting, this usually takes 10 to 20 seconds. Traffic passes through uncaptured until then."
+msgstr "正在启动，通常需要十几秒。这期间流量直接放行。"
+
+msgid "Capture is stopped. Traffic on this WiFi passes through uncaptured."
+msgstr "抓包已停止，该 WiFi 的流量直接放行。"
+
+msgid "This page was opened over HTTPS, so the browser blocks the embedded HTTP view. Use “Open in new window”, or access the router over HTTP."
+msgstr "当前用 HTTPS 打开管理页面，浏览器不允许嵌入 HTTP 内容。请点「新窗口打开」，或改用 HTTP 访问路由器。"
+
+msgid "Clear flows"
+msgstr "清空"
+
+msgid "Open in new window"
+msgstr "新窗口打开"
+
+msgid "Captured flows"
+msgstr "抓包记录"
+
+msgid "WiFi settings applied. The radio may need up to a minute to start."
+msgstr "WiFi 已生效，频段启动可能还需要几十秒。"
+
+msgid "The changes have not finished applying. Check the log below."
+msgstr "设置仍未完成，请查看运行日志。"
+
+msgid "No log entries"
+msgstr "暂无日志"
+
+msgid "Leave empty to keep the current password"
+msgstr "留空表示不修改"
+
+msgid "8 to 63 characters"
+msgstr "8 到 63 个字符"
+
+msgid "Unknown band"
+msgstr "未知频段"
+
+msgid "Capture WiFi"
+msgstr "抓包 WiFi"
+
+msgid "Devices on this WiFi are captured automatically. It uses its own subnet, isolated from the main network."
+msgstr "连接这个 WiFi 的设备会被自动抓包。它使用独立网段，与主网络隔离。"
+
+msgid "WiFi name"
+msgstr "WiFi 名"
+
+msgid "Password"
+msgstr "密码"
+
+msgid "WiFi band"
+msgstr "频段"
+
+msgid "Saving restarts this radio and briefly disconnects its devices."
+msgstr "保存后该频段会重启，连接在上面的设备会短暂断开。"
+
+msgid "Save WiFi settings"
+msgstr "保存 WiFi 设置"
+
+msgid "Create WiFi"
+msgstr "创建 WiFi"
+
+msgid "Loading…"
+msgstr "正在读取……"
+
+msgid "Capture log"
+msgstr "运行日志"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Capture options"
+msgstr "抓包选项"
+
+msgid "Click “Save & Apply” at the bottom of the page. Changes restart the capture and clear flows held in memory."
+msgstr "点页面底部的「保存并应用」生效。修改后抓包会重启，内存中的记录会清空。"
+
+msgid "Enable capture"
+msgstr "启用抓包"
+
+msgid "When disabled, the WiFi keeps its internet access but is no longer captured."
+msgstr "关闭后该 WiFi 仍可上网，只是不再抓包。"
+
+msgid "Ports to capture"
+msgstr "抓取端口"
+
+msgid "Separate with spaces. Ranges are allowed, e.g. 80 443 8000-8999. Leave empty to capture all TCP traffic."
+msgstr "用空格分隔，支持范围，例如 80 443 8000-8999。留空抓取全部 TCP。"
+
+msgid "All ports"
+msgstr "全部"
+
+msgid "Invalid port list"
+msgstr "端口格式不正确"
+
+msgid "Hosts not to decrypt"
+msgstr "不解密的域名"
+
+msgid "Includes subdomains. These connections are forwarded as is and do not appear in the list."
+msgstr "包含其子域名。这些连接直接转发，不会出现在列表中。"
+
+msgid "Pass through pinned apps"
+msgstr "自动放行固定证书的应用"
+
+msgid "If a device trusts the certificate but a host keeps rejecting it, pass that host through for 10 minutes so the app keeps working."
+msgstr "设备已信任证书、但某个域名仍反复拒绝时，临时放行 10 分钟，避免应用无法使用。"
+
+msgid "Maximum flows"
+msgstr "最多保留记录数"
+
+msgid "The oldest flows are removed beyond this limit, except marked ones."
+msgstr "超出后自动删除最旧的记录，已标记的除外。"
+
+msgid "Flow memory limit (MB)"
+msgstr "记录占用上限（MB）"
+
+msgid "Counts captured content only. mitmproxy itself needs about 80 MB more."
+msgstr "只计算抓到的内容，mitmproxy 自身另需约 80 MB 内存。"
+
+msgid "Body size limit (MB)"
+msgstr "单个正文上限（MB）"
+
+msgid "Larger request or response bodies are forwarded but not stored."
+msgstr "更大的请求或响应正文只转发、不保存。"
+
+msgid "Save to directory"
+msgstr "保存到目录"
+
+msgid "Optional. A directory on a USB drive is recommended; the mitmcap user needs write access. Leave empty to keep flows in memory only."
+msgstr "可选。建议填写 U 盘上的目录，mitmcap 用户需要有写权限。留空则只留在内存中。"
+
+msgid "Use a directory under /mnt or /tmp to avoid wearing out the internal flash"
+msgstr "请填写 /mnt 或 /tmp 下的目录，避免写坏内置闪存"
+
+msgid "Total size limit (MB)"
+msgstr "保存总量上限（MB）"
+
+msgid "The oldest files are deleted beyond this limit."
+msgstr "超出后删除最旧的文件。"
+
+msgid "WiFi: %s"
+msgstr "WiFi：%s"
+
+msgid "Failed to apply settings: %s"
+msgstr "设置失败：%s"
+
+msgid "%s (%s, currently off)"
+msgstr "%s（%s，当前关闭）"
+
+msgid "Grant access to WiFi capture"
+msgstr "授予访问抓包插件的权限"
+
+msgid "Traffic Capture"
+msgstr "抓包"
+
+msgid "Capture Settings"
+msgstr "设置"
+
+msgid "WiFi name must be 1 to 32 bytes long"
+msgstr "WiFi 名需要 1 到 32 个字节（一个汉字占 3 个字节）"
+
+msgid "WiFi password must be 8 to 63 characters long"
+msgstr "WiFi 密码需要 8 到 63 个字符"
+
+msgid "A WiFi password is required when creating the network"
+msgstr "首次创建时必须填写 WiFi 密码"
+
+msgid "Select a band"
+msgstr "请选择频段"
+
+msgid "Radio not found: %s"
+msgstr "找不到频段：%s"
+
+msgid "Another WiFi already uses this name: %s"
+msgstr "已有同名 WiFi：%s"
+
+msgid "Subnet already in use: %s"
+msgstr "网段已被占用：%s"
+
+msgid "Firewall check failed, nothing was changed"
+msgstr "防火墙配置检查未通过，未做任何修改"
+
+msgid "Unapplied changes exist, apply or revert them first: %s"
+msgstr "有尚未应用的修改，请先应用或撤销：%s"
+
+msgid "Values must not contain line breaks"
+msgstr "内容中不能包含换行"
+
+msgid "Capture service is not running"
+msgstr "抓包服务未运行"
+
+msgid "Ignoring invalid port: %s"
+msgstr "忽略无效端口：%s"
+
+msgid "Interface not ready, retrying later: %s"
+msgstr "接口尚未就绪，稍后重试：%s"
+
+msgid "mitmweb failed to start, see the entries above"
+msgstr "mitmweb 启动失败，详见此前的日志"
+
+msgid "Timed out waiting for mitmweb"
+msgstr "等待 mitmweb 启动超时"
+
+msgid "Failed to load nft rules"
+msgstr "加载 nft 规则失败"
+
+msgid "Capture started"
+msgstr "抓包已开始"
+
+msgid "mitmweb exited (code %s), traffic now passes through uncaptured"
+msgstr "mitmweb 已退出（代码 %s），流量改为直接放行"
+
+msgid "Capture WiFi not created yet, create it on the settings page"
+msgstr "尚未创建抓包 WiFi，请先在设置页中创建"
+
+msgid "Save directory is missing or not writable by user mitmcap, not saving: %s"
+msgstr "保存目录不存在或 mitmcap 用户不可写，本次不保存：%s"
+
+msgid "Invalid web token"
+msgstr "网页令牌无效"
+
+msgid "Background maintenance failed"
+msgstr "后台维护任务出错"
+
+msgid "WiFi is on"
+msgstr "WiFi 已启动"
+
+msgid "WiFi is starting"
+msgstr "WiFi 启动中"
+
+msgid "WiFi is off"
+msgstr "WiFi 已关闭"
+
+msgid "Connected devices: %d"
+msgstr "已连接 %d 台设备"
+
+msgid "Show WiFi password"
+msgstr "显示密码"
+
+msgid "Hide WiFi password"
+msgstr "隐藏密码"

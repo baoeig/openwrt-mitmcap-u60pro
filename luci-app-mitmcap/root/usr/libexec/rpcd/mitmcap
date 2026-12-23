@@ -1,0 +1,127 @@
+#!/bin/sh
+# Interface used by the LuCI pages.
+. /usr/share/libubox/jshn.sh
+
+RUN_DIR=/var/run/mitmcap
+SETUP=/usr/libexec/mitmcap/setup
+
+reply() { # success message
+	json_init
+	json_add_boolean ok "$1"
+	json_add_string message "$2"
+	json_dump
+}
+
+wifi_state() { # Sets wifi (on/starting/off) and clients, based on the driver's actual state rather than the configuration
+	wifi=off clients=0
+	local radio ifname
+	radio=$(uci -q get wireless.poclab.device) || return
+	[ "$(uci -q get wireless.poclab.disabled)" != 1 ] && [ "$(uci -q get "wireless.$radio.disabled")" != 1 ] || return
+	wifi=starting
+	ifname=$(ubus call network.wireless status 2>/dev/null | jsonfilter -q -e '@[*].interfaces[@.section="poclab"].ifname')
+	[ -n "$ifname" ] || return
+	[ "$(ubus call "hostapd.$ifname" get_status 2>/dev/null | jsonfilter -q -e '@.status')" = ENABLED ] || return
+	wifi=on
+	clients=$(ubus call "hostapd.$ifname" get_clients 2>/dev/null | jsonfilter -q -e '@.clients[*].authorized' | grep -c true)
+}
+
+status() {
+	wifi_state
+	json_init
+	json_add_boolean enabled "$(uci -q get mitmcap.main.enabled || echo 0)"
+	pid=$(cat "$RUN_DIR/pid" 2>/dev/null)
+	running=0
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
+	json_add_boolean running "$running"
+	capturing=0
+	nft list table inet mitmcap >/dev/null 2>&1 && capturing=1
+	json_add_boolean capturing "$capturing"
+	json_add_int web_port 8081
+	configured=0
+	uci -q get wireless.poclab >/dev/null && uci -q get network.poclab >/dev/null && configured=1
+	json_add_boolean configured "$configured"
+	json_add_string ssid "$(uci -q get wireless.poclab.ssid)"
+	json_add_string wifi "$wifi"
+	json_add_int clients "$clients"
+	json_add_string setup "$(cat "$RUN_DIR/setup.state" 2>/dev/null)"
+	json_add_string stats "$(cat "$RUN_DIR/status.json" 2>/dev/null)"
+	json_dump
+}
+
+wifi_get() {
+	json_init
+	json_add_string ssid "$(uci -q get wireless.poclab.ssid || echo PoC-Lab)"
+	json_add_string radio "$(uci -q get wireless.poclab.device)"
+	json_add_string key "$(uci -q get wireless.poclab.key)"
+	json_add_array radios
+	for name in $(uci show wireless | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p'); do
+		json_add_object ''
+		json_add_string name "$name"
+		json_add_string band "$(uci -q get "wireless.$name.band")"
+		json_add_boolean disabled "$(uci -q get "wireless.$name.disabled" || echo 0)"
+		json_close_object
+	done
+	json_close_array
+	json_dump
+}
+
+wifi_set() {
+	json_load "$1"
+	json_get_vars ssid key radio
+	# One value per line, so values must not contain newlines.
+	case "$ssid$key$radio" in *'
+'*) reply 0 'Values must not contain line breaks'; return ;; esac
+	if ! error=$(printf '%s\n%s\n%s\n' "$ssid" "$key" "$radio" | "$SETUP" check 2>&1); then
+		reply 0 "$error"
+		return
+	fi
+	mkdir -p "$RUN_DIR"
+	echo running > "$RUN_DIR/setup.state"
+	# Reloading the network takes a while, so run it in the background and let the page poll for the result.
+	(
+		if error=$(printf '%s\n%s\n%s\n' "$ssid" "$key" "$radio" | "$SETUP" apply 2>&1 >/dev/null); then
+			echo ok > "$RUN_DIR/setup.state"
+		else
+			printf 'error:%s\n' "$error" > "$RUN_DIR/setup.state"
+		fi
+	) </dev/null >/dev/null 2>&1 &
+	reply 1 ''
+}
+
+set_enabled() {
+	json_load "$1"
+	json_get_var enabled enabled
+	[ "$enabled" = 1 ] || enabled=0
+	uci set "mitmcap.main.enabled=$enabled" && uci commit mitmcap
+	/etc/init.d/mitmcap reload </dev/null >/dev/null 2>&1
+	reply 1 ''
+}
+
+clear_flows() {
+	pid=$(cat "$RUN_DIR/pid" 2>/dev/null)
+	if [ -n "$pid" ] && kill -USR1 "$pid" 2>/dev/null; then reply 1 ''; else reply 0 'Capture service is not running'; fi
+}
+
+text() { # field content
+	json_init
+	json_add_string "$1" "$2"
+	json_dump
+}
+
+case "$1" in
+	list)
+		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
+		;;
+	call)
+		read -r input
+		case "$2" in
+			status) status ;;
+			wifi_get) wifi_get ;;
+			wifi_set) wifi_set "$input" ;;
+			set_enabled) set_enabled "$input" ;;
+			clear) clear_flows ;;
+			token) text token "$(cat "$RUN_DIR/token" 2>/dev/null)" ;;
+			log) text log "$(logread | grep -E ' (mitmcap|run\[[0-9]+\]): ' | grep -v 'Using a plaintext password' | tail -n 100)" ;;
+		esac
+		;;
+esac

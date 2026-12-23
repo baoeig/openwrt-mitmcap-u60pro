@@ -1,0 +1,95 @@
+#!/bin/sh
+# Start mitmweb and add the redirect rules only once its ports are ready; on exit, delete the rules before stopping the process so network access is never cut off.
+
+PROXY_PORT=18080
+WEB_PORT=8081
+RUN_DIR=/var/run/mitmcap
+child=''
+
+log() { logger -t mitmcap "$*"; }
+drop_rules() { nft delete table inet mitmcap 2>/dev/null; }
+listening() { netstat -lnt 2>/dev/null | grep -qF "$1 "; }
+
+finish() {
+	trap '' TERM INT HUP
+	drop_rules
+	if [ -n "$child" ]; then
+		kill "$child" 2>/dev/null
+		wait "$child" 2>/dev/null
+	fi
+	rm -f "$RUN_DIR/pid" "$RUN_DIR/status.json"
+	exit "$1"
+}
+trap 'finish 0' TERM INT HUP
+
+# A previous abnormal exit may have left rules behind; clear them first.
+drop_rules
+
+# Accept only numbers and ranges in the port list, so arbitrary text cannot end up in the nft rules.
+port_match='meta l4proto tcp'
+if [ -n "$MITMCAP_PORTS" ]; then
+	port_set=''
+	for port in $(printf '%s' "$MITMCAP_PORTS" | tr ',' ' '); do
+		if printf '%s' "$port" | grep -Eqx '[0-9]{1,5}(-[0-9]{1,5})?'; then
+			port_set="$port_set${port_set:+, }$port"
+		else
+			log "Ignoring invalid port: $port"
+		fi
+	done
+	[ -z "$port_set" ] || port_match="tcp dport { $port_set }"
+fi
+
+tries=0
+until ip -4 addr show dev "$MITMCAP_DEVICE" 2>/dev/null | grep -qF "inet $MITMCAP_PROXY_IP/"; do
+	tries=$((tries + 1))
+	[ "$tries" -le 60 ] || { log "Interface not ready, retrying later: $MITMCAP_DEVICE"; finish 1; }
+	sleep 1 & wait $!
+done
+
+export MITMCAP_PROXY_PORT=$PROXY_PORT MITMCAP_WEB_PORT=$WEB_PORT MITMCAP_RUN_DIR=$RUN_DIR
+/usr/bin/python3 -s -E -u /usr/libexec/mitmcap/launcher.py &
+child=$!
+echo "$child" > "$RUN_DIR/pid"
+
+tries=0
+until listening "$MITMCAP_PROXY_IP:$PROXY_PORT" && listening "$MITMCAP_WEB_IP:$WEB_PORT"; do
+	kill -0 "$child" 2>/dev/null || { log 'mitmweb failed to start, see the entries above'; finish 1; }
+	tries=$((tries + 1))
+	[ "$tries" -le 90 ] || { log 'Timed out waiting for mitmweb'; finish 1; }
+	sleep 1 & wait $!
+done
+
+# 198.18.0.0/15 is OpenClash's fake-ip range and must not be added to bypass.
+# Priority -160 runs before OpenClash's UDP handling (-150), and -110 before its TCP redirect (-100).
+nft -f - <<NFT || { log 'Failed to load nft rules'; finish 1; }
+table inet mitmcap {
+	set bypass4 {
+		type ipv4_addr
+		flags interval
+		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+			172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 }
+	}
+	chain guard {
+		type filter hook prerouting priority -160; policy accept;
+		iifname != "$MITMCAP_DEVICE" return
+		tcp dport $PROXY_PORT fib daddr type local counter drop comment "block direct access to the proxy port"
+		ip daddr != @bypass4 udp dport 443 counter reject comment "make HTTP/3 fall back to TCP"
+	}
+	chain capture {
+		type nat hook prerouting priority -110; policy accept;
+		iifname != "$MITMCAP_DEVICE" return
+		meta nfproto != ipv4 return
+		ip daddr @bypass4 return
+		fib daddr type local return
+		tcp dport 53 return
+		$port_match counter redirect to :$PROXY_PORT
+	}
+}
+NFT
+log 'Capture started'
+
+wait "$child"
+code=$?
+child=''
+log "mitmweb exited (code $code), traffic now passes through uncaptured"
+finish 1

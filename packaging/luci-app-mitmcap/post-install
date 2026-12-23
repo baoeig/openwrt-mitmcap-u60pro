@@ -1,0 +1,10 @@
+#!/bin/sh
+[ -n "${IPKG_INSTROOT}" ] && exit 0
+. /lib/functions.sh
+group_exists mitmcap || group_add_next mitmcap >/dev/null
+user_exists mitmcap || user_add mitmcap '' "$(grep '^mitmcap:' /etc/group | cut -d: -f3)" mitmcap /var/run/mitmcap /bin/false
+rm -rf /tmp/luci-indexcache.* /tmp/luci-modulecache
+/etc/init.d/rpcd reload
+/etc/init.d/mitmcap enable
+/etc/init.d/mitmcap start
+exit 0

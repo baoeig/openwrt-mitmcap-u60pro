@@ -1,0 +1,5 @@
+#!/bin/sh
+/etc/init.d/mitmcap stop
+/etc/init.d/mitmcap disable
+/usr/libexec/mitmcap/setup remove
+exit 0

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs only when the package is removed, never on upgrade.
+rm -rf /tmp/luci-indexcache.* /tmp/luci-modulecache
+/etc/init.d/rpcd reload
+# If the capture WiFi is still there, keep the data needed to restore the original network settings.
+if uci -q get network.poclab >/dev/null; then
+	echo 'Could not remove the capture WiFi. Apply or revert pending network changes, then reinstall and remove luci-app-mitmcap again.' >&2
+	exit 0
+fi
+rm -rf /etc/mitmcap /var/run/mitmcap
+rm -f /etc/config/mitmcap /etc/config/mitmcap.apk-new /tmp/.uci/mitmcap /tmp/lock/procd_mitmcap.lock
+for file in passwd group shadow; do
+	sed -i '/^mitmcap:/d' "/etc/$file"
+done
+exit 0

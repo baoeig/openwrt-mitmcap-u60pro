@@ -1,0 +1,253 @@
+#!/bin/sh
+# Create, modify or remove the capture WiFi.
+#   setup check   read three lines from stdin: WiFi name, password (empty means unchanged), band; validate only
+#   setup apply   same input as above; validate, then apply
+#   setup remove  remove all network configuration created by the plugin and restore the band's original state
+set -eu
+
+SUBNET=192.168.50
+PROXY_PORT=18080
+WEB_PORT=8081
+PACKAGES='network wireless dhcp firewall'
+STATE=/etc/mitmcap/state
+
+die() { echo "$1" >&2; exit 1; }
+exists() { uci -q get "$1" >/dev/null; }
+
+revert_all() {
+	for section in network.poclab_dev network.poclab dhcp.poclab wireless.poclab \
+		firewall.poclab firewall.poclab_wan firewall.poclab_dns firewall.poclab_dhcp \
+		firewall.poclab_mitm firewall.poclab_web $touched; do
+		uci -q revert "$section" || :
+	done
+}
+touched=''
+
+require_clean() {
+	for pkg in $PACKAGES; do
+		[ -z "$(uci changes "$pkg")" ] || die "Unapplied changes exist, apply or revert them first: $pkg"
+	done
+}
+
+# List the WiFi networks other than poclab that are still enabled on a band.
+active_ifaces() {
+	uci show wireless | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p" | while read -r iface; do
+		[ "$iface" != wireless.poclab ] || continue
+		[ "$(uci -q get "$iface.device" || :)" = "$1" ] || continue
+		[ "$(uci -q get "$iface.disabled" || :)" != 1 ] || continue
+		echo "$iface"
+	done
+}
+
+remember() {
+	mkdir -p /etc/mitmcap
+	grep -qxF "$1" "$STATE" 2>/dev/null || echo "$1" >> "$STATE"
+}
+
+read_input() {
+	IFS= read -r ssid || :
+	IFS= read -r key || :
+	IFS= read -r radio || :
+}
+
+validate() {
+	bytes=$(printf '%s' "$ssid" | wc -c)
+	[ "$bytes" -ge 1 ] && [ "$bytes" -le 32 ] || die 'WiFi name must be 1 to 32 bytes long'
+	if [ -n "$key" ]; then
+		bytes=$(printf '%s' "$key" | wc -c)
+		[ "$bytes" -ge 8 ] && [ "$bytes" -le 63 ] || die 'WiFi password must be 8 to 63 characters long'
+	else
+		exists wireless.poclab.key || die 'A WiFi password is required when creating the network'
+	fi
+	printf '%s' "$radio" | grep -Eqx '[A-Za-z0-9_]+' || die 'Select a band'
+	[ "$(uci -q get "wireless.$radio" || :)" = wifi-device ] || die "Radio not found: $radio"
+	for iface in $(uci show wireless | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p"); do
+		[ "$iface" != wireless.poclab ] || continue
+		[ "$(uci -q get "$iface.ssid" || :)" != "$ssid" ] || die "Another WiFi already uses this name: $ssid"
+	done
+	if ! exists network.poclab && ip -4 route show | grep -q "^$SUBNET\.0/24 "; then
+		die "Subnet already in use: $SUBNET.0/24"
+	fi
+	require_clean
+}
+
+backup() {
+	dir=/etc/mitmcap/backup
+	[ ! -d "$dir" ] || return 0
+	mkdir -p "$dir"
+	chmod 0700 /etc/mitmcap/backup
+	for pkg in $PACKAGES; do cp -p "/etc/config/$pkg" "$dir/"; done
+}
+
+commit_changed() {
+	for pkg in "$@"; do
+		[ -z "$(uci changes "$pkg")" ] || uci commit "$pkg"
+	done
+}
+
+apply() {
+	backup
+	trap revert_all EXIT
+
+	if ! exists network.poclab; then
+		uci batch <<-UCI
+			set network.poclab_dev=device
+			set network.poclab_dev.name='br-poclab'
+			set network.poclab_dev.type='bridge'
+			set network.poclab_dev.bridge_empty='1'
+			set network.poclab=interface
+			set network.poclab.proto='static'
+			set network.poclab.device='br-poclab'
+			set network.poclab.ipaddr='$SUBNET.1/24'
+			set network.poclab.delegate='0'
+		UCI
+	fi
+	if ! exists dhcp.poclab; then
+		uci batch <<-UCI
+			set dhcp.poclab=dhcp
+			set dhcp.poclab.interface='poclab'
+			set dhcp.poclab.start='100'
+			set dhcp.poclab.limit='50'
+			set dhcp.poclab.leasetime='1h'
+			set dhcp.poclab.ra='disabled'
+			set dhcp.poclab.dhcpv6='disabled'
+		UCI
+	fi
+	# poclab_mitm: device connections are redirected to the router's own proxy port, and the zone rejects access to the router by default, so allow it.
+	# Traffic connecting to that port directly is dropped by the nft guard chain.
+	if ! exists firewall.poclab; then
+		uci batch <<-UCI
+			set firewall.poclab=zone
+			set firewall.poclab.name='poclab'
+			add_list firewall.poclab.network='poclab'
+			set firewall.poclab.input='REJECT'
+			set firewall.poclab.output='ACCEPT'
+			set firewall.poclab.forward='REJECT'
+			set firewall.poclab_wan=forwarding
+			set firewall.poclab_wan.src='poclab'
+			set firewall.poclab_wan.dest='wan'
+			set firewall.poclab_dns=rule
+			set firewall.poclab_dns.name='PoC-Lab DNS'
+			set firewall.poclab_dns.src='poclab'
+			set firewall.poclab_dns.proto='tcp udp'
+			set firewall.poclab_dns.dest_port='53'
+			set firewall.poclab_dns.target='ACCEPT'
+			set firewall.poclab_dhcp=rule
+			set firewall.poclab_dhcp.name='PoC-Lab DHCP'
+			set firewall.poclab_dhcp.src='poclab'
+			set firewall.poclab_dhcp.family='ipv4'
+			set firewall.poclab_dhcp.proto='udp'
+			set firewall.poclab_dhcp.dest_port='67'
+			set firewall.poclab_dhcp.target='ACCEPT'
+			set firewall.poclab_mitm=rule
+			set firewall.poclab_mitm.name='PoC-Lab capture'
+			set firewall.poclab_mitm.src='poclab'
+			set firewall.poclab_mitm.family='ipv4'
+			set firewall.poclab_mitm.proto='tcp'
+			set firewall.poclab_mitm.dest_port='$PROXY_PORT'
+			set firewall.poclab_mitm.target='ACCEPT'
+		UCI
+	fi
+	# Allow opening LuCI and the capture list from the capture WiFi; the router's other ports and the main network stay isolated.
+	lan_ip=$(uci -q get network.lan.ipaddr || :)
+	lan_ip=${lan_ip%% *}
+	lan_ip=${lan_ip%%/*}
+	if [ -n "$lan_ip" ] && ! exists firewall.poclab_web; then
+		uci batch <<-UCI
+			set firewall.poclab_web=rule
+			set firewall.poclab_web.name='PoC-Lab LuCI'
+			set firewall.poclab_web.src='poclab'
+			set firewall.poclab_web.family='ipv4'
+			set firewall.poclab_web.proto='tcp'
+			set firewall.poclab_web.dest_ip='$lan_ip'
+			set firewall.poclab_web.dest_port='80 $WEB_PORT'
+			set firewall.poclab_web.target='ACCEPT'
+		UCI
+	fi
+	fw4 check >/dev/null 2>&1 || die 'Firewall check failed, nothing was changed'
+
+	old_radio=$(uci -q get wireless.poclab.device || :)
+	if ! exists wireless.poclab; then
+		uci set wireless.poclab=wifi-iface
+		uci set wireless.poclab.mode='ap'
+		uci set wireless.poclab.network='poclab'
+		uci set wireless.poclab.encryption='psk2'
+		uci set wireless.poclab.isolate='1'
+	fi
+	uci set "wireless.poclab.device=$radio"
+	uci set "wireless.poclab.ssid=$ssid"
+	[ -z "$key" ] || uci set "wireless.poclab.key=$key"
+	uci -q delete wireless.poclab.disabled || :
+	unset key
+
+	if [ "$(uci -q get "wireless.$radio.disabled" || :)" = 1 ]; then
+		touched="$touched wireless.$radio.disabled"
+		# Enabling a band also turns on its other WiFi networks (such as the system's default open WiFi), so disable and record them first.
+		for iface in $(active_ifaces "$radio"); do
+			touched="$touched $iface.disabled"
+			uci set "$iface.disabled=1"
+			remember "iface ${iface#wireless.}"
+		done
+		uci set "wireless.$radio.disabled=0"
+		remember "radio $radio"
+	fi
+
+	net_changed=$(uci changes network; uci changes dhcp; uci changes firewall)
+	commit_changed network dhcp firewall
+	if [ -n "$net_changed" ]; then
+		ubus call network reload
+		/etc/init.d/dnsmasq reload
+		/etc/init.d/firewall reload
+	fi
+	# Turn on the WiFi only after the firewall is in effect, so devices cannot join before the isolation rules are in place.
+	commit_changed wireless
+	trap - EXIT
+	if [ -n "$old_radio" ] && [ "$old_radio" != "$radio" ]; then wifi up "$old_radio"; fi
+	wifi up "$radio"
+	/etc/init.d/mitmcap reload
+}
+
+remove() {
+	require_clean
+	trap revert_all EXIT
+	radio=$(uci -q get wireless.poclab.device || :)
+	for section in wireless.poclab dhcp.poclab network.poclab network.poclab_dev \
+		firewall.poclab_web firewall.poclab_mitm firewall.poclab_dns firewall.poclab_dhcp firewall.poclab_wan firewall.poclab; do
+		! exists "$section" || uci delete "$section"
+	done
+	radios=$radio
+	if [ -f "$STATE" ]; then
+		# If other WiFi networks are already in use on the band, keep it on and leave them untouched.
+		for name in $(sed -n 's/^radio //p' "$STATE"); do
+			exists "wireless.$name" || continue
+			[ -z "$(active_ifaces "$name")" ] || continue
+			touched="$touched wireless.$name.disabled"
+			uci set "wireless.$name.disabled=1"
+			for iface in $(sed -n 's/^iface //p' "$STATE"); do
+				[ "$(uci -q get "wireless.$iface.device" || :)" = "$name" ] || continue
+				touched="$touched wireless.$iface.disabled"
+				uci -q delete "wireless.$iface.disabled" || :
+			done
+			[ "$name" = "$radio" ] || radios="$radios $name"
+		done
+	fi
+	commit_changed $PACKAGES
+	trap - EXIT
+	rm -f "$STATE"
+	for name in $radios; do wifi up "$name"; done
+	ubus call network reload
+	/etc/init.d/dnsmasq reload
+	/etc/init.d/firewall reload
+	rm -f /var/run/dnsmasq.*.br-poclab.dhcp
+	# A firewall reload leaves the chains of a removed zone behind, empty and unused.
+	for chain in $(nft list table inet fw4 2>/dev/null | sed -n 's/^[[:space:]]*chain \([a-z_]*_poclab\) {$/\1/p'); do
+		nft delete chain inet fw4 "$chain" 2>/dev/null || :
+	done
+}
+
+case "${1:-}" in
+	check) read_input; validate ;;
+	apply) read_input; validate; apply ;;
+	remove) remove ;;
+	*) die 'Usage: setup check|apply|remove' ;;
+esac

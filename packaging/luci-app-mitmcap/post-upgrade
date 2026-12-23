@@ -1,0 +1,8 @@
+#!/bin/sh
+rm -rf /tmp/luci-indexcache.* /tmp/luci-modulecache
+# The user's configuration is kept, so there is no need to save a separate copy of the defaults.
+rm -f /etc/config/mitmcap.apk-new
+/etc/init.d/rpcd reload
+# Use restart instead of reload: environment variables may be unchanged after a script update, in which case reload would not restart the process.
+/etc/init.d/mitmcap restart
+exit 0
