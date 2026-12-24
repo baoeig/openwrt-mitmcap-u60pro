@@ -8,6 +8,20 @@ The repository provides source code only. You need to provide your OpenWrt route
 
 Preview: <https://x.com/sionbuilds/status/2135671230963515846>
 
+## One-click install (U60 Pro)
+
+Builds locally on macOS (or reuses existing `dist/` packages), installs over SSH, and creates the capture WiFi:
+
+```sh
+./install.sh                                  # defaults: SSID Public (open), radio u60_2g, ROUTER root@192.168.0.1
+./install.sh --ssid Home --key secret123      # create a WPA2 WiFi (key 8-63 chars)
+./install.sh --no-wifi                        # install packages only
+./install.sh --build                          # run ./build.sh all first (full rebuild)
+ROUTER=root@192.168.0.1 ./install.sh          # override the router address
+```
+
+Requirements: SSH key login, router internet access for python3 dependencies, and the U60 main 2.4 GHz WiFi disabled (`u60_wifi.radio_2g.enabled=0`). On a machine without `build/`, the script runs `./build.sh all` automatically.
+
 ## Acknowledgments
 
 Thanks to the upstream maintainers and contributors.

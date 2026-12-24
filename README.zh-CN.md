@@ -8,6 +8,20 @@
 
 预览：<https://x.com/sionbuilds/status/2135671230963515846>
 
+## 一键安装（U60 Pro）
+
+在 macOS 上本地构建（或复用 `dist/` 中已有的安装包），通过 SSH 安装到路由器并创建抓包 WiFi：
+
+```sh
+./install.sh                                  # 默认 SSID Public（开放）、radio u60_2g、ROUTER root@192.168.0.1
+./install.sh --ssid Home --key secret123      # 创建 WPA2 WiFi（密码 8–63 位）
+./install.sh --no-wifi                        # 只安装插件，不创建 WiFi
+./install.sh --build                          # 先执行 ./build.sh all 全量重建
+ROUTER=root@192.168.0.1 ./install.sh          # 覆盖路由器地址
+```
+
+前提：已配置 SSH 密钥登录；路由器可访问外网以安装 python3 依赖；U60 主板 2.4G WiFi 已关闭（`u60_wifi.radio_2g.enabled=0`）。在缺少 `build/` 的机器上运行会自动执行 `./build.sh all`。
+
 ## 致谢
 
 感谢上游项目的维护者和贡献者。 
