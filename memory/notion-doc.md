@@ -133,7 +133,7 @@ setup apply 会依次：创建 network.poclab\_dev / network.poclab / dhcp.pocla
 - WiFi 关闭时：按钮为绿色“开启 WiFi”（cbi-button-positive）
 - WiFi 开启/启动中时：按钮为红色“关闭 WiFi”（cbi-button-negative）
 - 关闭 WiFi 会写入 wireless.poclab.disabled=1 并停止 mitmcap-wifi；抓包 AP 启动脚本也会检查该标记，重启后不会自动开启
-- r25 起开启前会校验 u60\_[wifi.radio](http://wifi.radio)\_2g.enabled：若 U60 主 2.4G 已开启，按钮操作会直接返回错误提示，不启动 AP
+- r25 起开启前会校验 <code>u60_wifi.radio_2g.enabled</code>：若 U60 主 2.4G 已开启，按钮操作会直接返回错误提示，不启动 AP
 
 <b>保存 WiFi 设置的行为</b>：
 
@@ -215,7 +215,7 @@ pre-deinstall 会执行 /usr/libexec/mitmcap/setup remove：停止 mitmcap 与 m
 - 客户端使用 DHCP 下发的 223.5.5.5/119.29.29.29 解析，不经过 Clash fake-IP；若客户端手动把 DNS 指到 192.168.50.1（dnsmasq→OpenClash），仍会拿到 198.18.0.0/15 fake-IP 并被 OpenClash fake-IP TProxy 规则劫持（这是当前配置的边界）。
 - HTTPS 解密要求客户端信任 mitmproxy CA；未信任时仅能看到连接元数据/TCP 流。
 - <code>launcher.py</code> 按上游 PR #8731 强制启用 boringfail=true（<code>launcher.py</code> 注释称 CVE-2026-114015 compatibility mode 始终开启）。
-- 未重启路由器验证开机自启；所有服务已 enable，重启后按 network/poclab（S20）→ u60-wifi（S22）→ mitmcap-wifi（S99）→ mitmcap（S99）顺序启动。
+- 已通过重启验证开机自启：所有服务已 enable，重启后按 network/poclab（S20）→ u60-wifi（S22）→ mitmcap-wifi（S99）→ mitmcap（S99）顺序启动；WiFi 保持关闭（wireless.poclab.disabled=1）。
 - 状态机只区分 off / starting / on：hostapd 启动失败或崩溃时 status.wifi 可能停留在 starting；需结合 Capture log 排查（r25 已拦截 2.4G 冲突这一常见原因）。
 - 抓包 WiFi 当前已关闭且抓包服务已停止；需要抓包时先在 Capture Settings 开启 WiFi，再在 Traffic Capture 点 Start capture。
 
@@ -228,7 +228,7 @@ pre-deinstall 会执行 /usr/libexec/mitmcap/setup remove：停止 mitmcap 与 m
 | 文件 | 改动摘要 |
 | --- | --- |
 | <code>build.sh</code> | 包架构改为 aarch64\_generic；brew prefix 探测 PKG\_CONFIG\_PATH；chmod 加入新脚本；APP\_VERSION 1.0.0-r25 |
-| [deploy.sh](http://deploy.sh) | <code>check</code> 架构校验改为 aarch64\_generic（r25） |
+| <code>deploy.sh</code> | <code>check</code> 架构校验改为 aarch64\_generic（r25） |
 | etc/init.d/mitmcap-wifi | 新增：procd 管理 /usr/libexec/mitmcap/ap；停止时恢复 wlan0 为 managed 并清理 hostapd 运行目录 |
 | etc/init.d/mitmcap | 抓包服务 procd 管理；环境变量传参；停止时兜底清理 nft 表 inet mitmcap |
 | usr/libexec/mitmcap/ap | 新增：U60 抓包 AP 启动器；检查 disabled 与 u60 radio\_2g；调用 hostapd 运行 /etc/mitmcap/hostapd.conf |
@@ -1776,13 +1776,14 @@ return baseclass.extend({
 - <b>r22 按钮颜色</b>：路由器 HTTP 返回的 settings.js 与 capture.js 均包含 cbi-button-negative / cbi-button-positive 状态切换逻辑。
 - <b>r23 开放 WiFi</b>：清空密码保存后 setup.state=ok；hostapd.conf 无 WPA 配置；wireless.poclab.encryption='none'；wlan0 开放 AP 可正常启动；随后恢复原密码配置并关闭 WiFi。
 - <b>r24 关闭状态保存</b>：WiFi 关闭时保存设置，disabled 保持 1、wifi=off、wlan0 managed、mitmcap-wifi inactive、hostapd.conf 已更新；WiFi 开启后保存保持 wifi=on 且 AP 正常重启。
-- <b>r25 小修验证</b>：sh -n 检查 setup/rpcd/mitmcap/mitmcap-wifi/ap、bash -n [deploy.sh](http://deploy.sh)、node --check messages.js/settings.js 全部通过；<code>./build.sh</code> 产出 luci-app-mitmcap-1.0.0-r25.apk（25484 bytes）；<code>deploy.sh app</code> 升级成功（1.0.0-r24 → r25）；<code>deploy.sh check</code> 不再误报架构警告；路由器上 <code>setup check</code> 合法输入通过、非法频段返回 Radio not found: bad\_radio；lmo 已含“未找到无线接口”译文；ubus status 保持 wifi=off、setup=ok。U60 2.4G 冲突分支代码已加入，但未实际开启主 2.4G 触发（避免影响主网络）。
+- <b>r25 小修验证</b>：sh -n 检查 setup/rpcd/mitmcap/mitmcap-wifi/ap、bash -n <code>deploy.sh</code>、node --check messages.js/settings.js 全部通过；<code>./build.sh</code> 产出 luci-app-mitmcap-1.0.0-r25.apk（25484 bytes）；<code>deploy.sh app</code> 升级成功（1.0.0-r24 → r25）；<code>deploy.sh check</code> 不再误报架构警告；路由器上 <code>setup check</code> 合法输入通过、非法频段返回 Radio not found: bad\_radio；lmo 已含“未找到无线接口”译文；ubus status 保持 wifi=off、setup=ok。U60 2.4G 冲突分支代码已加入，但未实际开启主 2.4G 触发（避免影响主网络）。
 - <b>当前状态复核（2026-12-24 更新后）</b>：已安装 r25；SSID Public、开放网络、disabled=1；抓包服务停止；无 18080/8081 监听；无 table inet mitmcap；status setup=ok；设置页静态资源包含 cbi-button-negative 与 toggling 逻辑。
 
-### 5.4 清理与未执行项
+### 5.4 重启与卸载验证、清理
 
-- 清理：测试用 netns/veth、nftrace 规则、测试 DHCP 租约与临时文件均已清理；当前抓包停止时 nft 中无 table inet mitmcap。
-- 未执行：路由器重启（保持用户网络不中断）；卸载流程未实际执行（remove 逻辑已按代码核对）。
+- 重启验证（2026-12-24，r25）：路由器重启后约 65 秒恢复；luci-app-mitmcap 1.0.0-r25 保持安装；S99mitmcap / S99mitmcap-wifi 自启链路在位；wireless.poclab.disabled=1 保持，WiFi 仍为关闭（wlan0 managed、wlan2 5G 热点 ylm 正常、mitmcap-wifi inactive、mitmcap active 无实例）；br-poclab 192.168.50.1/24 自动建立；无 nft table inet mitmcap、无 18080/8081 监听；OpenClash 运行且 lan\_ac\_mode=0 / 黑名单保持；CA 与 hostapd.conf 持久化；网络连通正常。注意 /var/run/mitmcap/setup.state 位于 tmpfs，重启后 status.setup 为空（正常）。
+- 卸载 / 重装验证（2026-12-24，r25）：<code>deploy.sh</code> remove 后 luci-app-mitmcap、mitmcap-runtime 及 python3 依赖被卸载；rc.d 链接、mitmcap 用户/组、/etc/mitmcap、/etc/config/mitmcap、/var/run/mitmcap 均清除；network.poclab/poclab\_dev、dhcp.poclab、wireless.poclab、firewall.poclab\* 全部删除；OpenClash lan\_ac\_mode 与黑名单移除；wlan0 恢复 managed，wlan2 ylm 正常，br-poclab 消失，无残留 poclab 防火墙链，网络正常。随后 <code>deploy.sh</code> install 重装并重新创建 WiFi（Public、开放、u60\_2g），再恢复原 CA（SHA-256 一致）、关闭 WiFi 与抓包，最终状态与卸载前一致（status: enabled=false、running=false、capturing=false、configured=true、ssid=Public、wifi=off、setup=ok；OpenClash 黑名单与 lan\_ac\_mode=0 已恢复）。
+- 清理：测试用临时备份与文件已清理；当前抓包停止时 nft 中无 table inet mitmcap。
 
 ---
 

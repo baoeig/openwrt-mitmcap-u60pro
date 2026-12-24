@@ -81,7 +81,8 @@ cat /var/run/mitmcap/setup.state
 - OpenClash 必须保持 `lan_ac_mode=0`（黑名单模式），改白名单可能导致抓包流量被 OpenClash 劫持
 - 客户端手动把 DNS 指向 `192.168.50.1` 可能经 dnsmasq→OpenClash 拿到 fake-IP，属于当前配置边界
 - HTTPS 解密需客户端信任 CA；`launcher.py` 强制启用 boringfail=true（上游 PR #8731）
-- 未执行路由器重启验证开机自启；未执行卸载流程
+- 已执行路由器重启验证：约 65 秒恢复，r25 保持安装，WiFi 保持 off（disabled=1），br-poclab 与 OpenClash 配置正常（/var/run/mitmcap/setup.state 为 tmpfs，重启后 status.setup 为空）
+- 已执行卸载/重装验证：`deploy.sh remove` 清理完整（包、依赖、UCI poclab、OpenClash 黑名单、wlan0、用户/组、文件）；`install` + 重设 WiFi（Public 开放 u60_2g）+ 恢复原 CA 后状态与卸载前一致（r25，wifi=off、enabled=0、setup=ok）
 - 当前 WiFi 关闭且抓包停止；需要抓包时先开 WiFi，再点 Start capture
 
 ## 外部记录
