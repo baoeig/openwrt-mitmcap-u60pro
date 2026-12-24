@@ -2,7 +2,7 @@
 
 本目录是 mitmcap / mitmproxy 相关代码与记忆的唯一本地工作目录。
 
-- **代码根目录**：`/Users/elio/tern/mitmproxy`（Git 仓库：`origin` = `baoeig/openwrt-mitmcap-u60pro`，`upstream` = `sionnx/CVE-2026-114015-openwrt-mitmcap`；含 U60 Pro 适配改动）
+- **代码根目录**：`/Users/elio/tern/mitmproxy`（Git 仓库：`origin` = `baoeig/openwrt-mitmcap-u60pro` 独立仓库，`fork` = `baoeig/cve-2026-114015-openwrt-mitmcap` 保持原样，`upstream` = `sionnx/CVE-2026-114015-openwrt-mitmcap`；含 U60 Pro 适配改动）
 - **完整文档/记忆**：`memory/notion-doc.md`（本地镜像）；Notion 原文：https://app.notion.com/p/CVE-2026-114015-OpenWrt-mitmcap-4400a6c26e7580e8afb7d2ae5b44e5bb
 - **整理日期**：2026-12-24
 - **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 1.0.0-r25` 与 `mitmcap-runtime 13.0.0_pre20261218-r2`
