@@ -4,6 +4,7 @@
 // Backend scripts always output English, which is translated when the page displays it. Messages with parameters are listed here; %s marks the parameter position.
 const TEMPLATES = [
 	'Radio not found: %s',
+	'Wireless interface not found: %s',
 	'Another WiFi already uses this name: %s',
 	'Subnet already in use: %s',
 	'Unapplied changes exist, apply or revert them first: %s',

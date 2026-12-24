@@ -10,6 +10,7 @@ const callStatus = rpc.declare({ object: 'mitmcap', method: 'status' });
 const callToken = rpc.declare({ object: 'mitmcap', method: 'token', expect: { token: '' } });
 const callClear = rpc.declare({ object: 'mitmcap', method: 'clear' });
 const callEnable = rpc.declare({ object: 'mitmcap', method: 'set_enabled', params: [ 'enabled' ] });
+const callWifiEnable = rpc.declare({ object: 'mitmcap', method: 'set_wifi_enabled', params: [ 'enabled' ] });
 
 function parseStats(status) {
 	try { return JSON.parse(status.stats) || {}; } catch (e) { return {}; }
@@ -58,6 +59,18 @@ return view.extend({
 		const button = ev.currentTarget;
 		button.disabled = true;
 		return callEnable(enable).then(() => this.refresh()).finally(() => { button.disabled = false; });
+	},
+
+	toggleWifi(ev) {
+		const disable = this.status.wifi !== 'off';
+		const button = ev.currentTarget;
+		button.disabled = true;
+		return callWifiEnable(disable ? 0 : 1).then(res => {
+			if (!res.ok)
+				ui.addNotification(null, text('p', {}, messages.translate(res.message)), 'warning');
+			return this.refresh();
+		}).catch(() => ui.addNotification(null, text('p', {}, _('Request failed')), 'danger'))
+			.finally(() => { button.disabled = false; });
 	},
 
 	clear() {
@@ -134,6 +147,10 @@ return view.extend({
 
 		this.toggleButton.textContent = status.enabled ? _('Stop capture') : _('Start capture');
 		this.toggleButton.style.display = status.configured ? '' : 'none';
+		const wifiOn = status.wifi !== 'off';
+		this.wifiButton.textContent = wifiOn ? _('Turn WiFi off') : _('Turn WiFi on');
+		this.wifiButton.className = 'btn cbi-button ' + (wifiOn ? 'cbi-button-negative' : 'cbi-button-positive');
+		this.wifiButton.style.display = status.configured ? '' : 'none';
 		this.clearButton.disabled = this.openButton.disabled = !on;
 
 		const notes = [];
@@ -156,6 +173,8 @@ return view.extend({
 			]);
 		else if (!on)
 			this.showMessage([ text('p', {}, status.enabled ? _('Starting, this usually takes 10 to 20 seconds. Traffic passes through uncaptured until then.') : _('Capture is stopped. Traffic on this WiFi passes through uncaptured.')) ]);
+		else if (status.wifi === 'off')
+			this.showMessage([ text('p', {}, _('The capture WiFi is turned off. Turn it on to capture traffic.')) ]);
 		else if (window.location.protocol === 'https:')
 			this.showMessage([ text('p', {}, _('This page was opened over HTTPS, so the browser blocks the embedded HTTP view. Use “Open in new window”, or access the router over HTTP.')) ]);
 		else
@@ -169,6 +188,7 @@ return view.extend({
 	render(status) {
 		this.summary = E('div', { class: 'mc-state' });
 		this.meta = E('div', { class: 'mc-meta' });
+		this.wifiButton = E('button', { class: 'btn cbi-button cbi-button-neutral', click: ui.createHandlerFn(this, 'toggleWifi') });
 		this.toggleButton = E('button', { class: 'btn cbi-button cbi-button-action', click: ui.createHandlerFn(this, 'toggle') });
 		this.clearButton = E('button', { class: 'btn cbi-button cbi-button-neutral', click: ui.createHandlerFn(this, 'clear') }, [ _('Clear flows') ]);
 		this.openButton = E('button', { class: 'btn cbi-button cbi-button-neutral', click: () => this.openWindow() }, [ _('Open in new window') ]);
@@ -182,7 +202,7 @@ return view.extend({
 				_('This project is an exploit for CVE-2026-114015, provided for education and research only. Unauthorized or malicious use is prohibited.')),
 			E('div', { class: 'mc-bar' }, [
 				this.summary, this.meta,
-				E('div', { class: 'mc-actions' }, [ this.toggleButton, this.clearButton, this.openButton ])
+				E('div', { class: 'mc-actions' }, [ this.wifiButton, this.toggleButton, this.clearButton, this.openButton ])
 			]),
 			this.notes,
 			this.message,

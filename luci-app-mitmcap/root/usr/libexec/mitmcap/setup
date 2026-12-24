@@ -1,6 +1,6 @@
 #!/bin/sh
 # Create, modify or remove the capture WiFi.
-#   setup check   read three lines from stdin: WiFi name, password (empty means unchanged), band; validate only
+#   setup check   read three lines from stdin: WiFi name, password (empty means open network), band; validate only
 #   setup apply   same input as above; validate, then apply
 #   setup remove  remove all network configuration created by the plugin and restore the band's original state
 set -eu
@@ -10,9 +10,66 @@ PROXY_PORT=18080
 WEB_PORT=8081
 PACKAGES='network wireless dhcp firewall'
 STATE=/etc/mitmcap/state
+U60_RADIO=u60_2g
+U60_IFACE=wlan0
 
 die() { echo "$1" >&2; exit 1; }
 exists() { uci -q get "$1" >/dev/null; }
+
+# The ZTE U60 Pro firmware manages its radios itself (u60_wifi), so there are no standard
+# wifi-device sections to attach a wifi-iface to. In that case the capture AP runs as a
+# dedicated hostapd instance on wlan0 (2.4 GHz), which is unused while u60 radio_2g is off.
+is_u60() {
+	[ -f /etc/config/u60_wifi ] || return 1
+	[ -z "$(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p')" ]
+}
+
+# This firmware's OpenClash uses TPROXY in the mangle hook (priority -150), before a NAT redirect
+# in the dstnat hook. Bypass OpenClash for the capture subnet so captured TCP reaches mitmproxy
+# instead of being intercepted by Clash. OpenClash supports this via its access-control blacklist
+# while lan_ac_mode is explicitly 0.
+openclash_bypass_add() {
+	exists openclash.config || return 0
+	local mode changed=''
+	mode=$(uci -q get openclash.config.lan_ac_mode || :)
+	if [ -z "$mode" ]; then
+		uci set openclash.config.lan_ac_mode='0'
+		changed=1
+	elif [ "$mode" != 0 ]; then
+		logger -t mitmcap -p daemon.warn 'OpenClash access control is enabled; capture traffic may be intercepted by OpenClash'
+		return 0
+	fi
+	if ! printf '%s\n' $(uci -q get openclash.config.lan_ac_black_ips 2>/dev/null) | grep -qxF "$SUBNET.0/24"; then
+		uci add_list openclash.config.lan_ac_black_ips="$SUBNET.0/24"
+		changed=1
+	fi
+	[ -n "$changed" ] || return 0
+	uci commit openclash
+	if [ "$(uci -q get openclash.config.enable || echo 0)" = 1 ] && pidof clash_meta >/dev/null 2>&1; then
+		/etc/init.d/openclash reload firewall >/dev/null 2>&1 || :
+	fi
+}
+
+openclash_bypass_remove() {
+	exists openclash.config || return 0
+	local changed=''
+	if printf '%s\n' $(uci -q get openclash.config.lan_ac_black_ips 2>/dev/null) | grep -qxF "$SUBNET.0/24"; then
+		uci del_list openclash.config.lan_ac_black_ips="$SUBNET.0/24"
+		changed=1
+		[ -n "$(uci -q get openclash.config.lan_ac_black_ips 2>/dev/null)" ] ||
+			uci -q delete openclash.config.lan_ac_black_ips
+	fi
+	if [ -z "$(uci -q get openclash.config.lan_ac_black_ips 2>/dev/null)" ] &&
+		[ "$(uci -q get openclash.config.lan_ac_mode || :)" = 0 ]; then
+		uci -q delete openclash.config.lan_ac_mode
+		changed=1
+	fi
+	[ -n "$changed" ] || return 0
+	uci commit openclash
+	if [ "$(uci -q get openclash.config.enable || echo 0)" = 1 ] && pidof clash_meta >/dev/null 2>&1; then
+		/etc/init.d/openclash reload firewall >/dev/null 2>&1 || :
+	fi
+}
 
 revert_all() {
 	for section in network.poclab_dev network.poclab dhcp.poclab wireless.poclab \
@@ -31,7 +88,7 @@ require_clean() {
 
 # List the WiFi networks other than poclab that are still enabled on a band.
 active_ifaces() {
-	uci show wireless | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p" | while read -r iface; do
+	uci show wireless 2>/dev/null | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p" | while read -r iface; do
 		[ "$iface" != wireless.poclab ] || continue
 		[ "$(uci -q get "$iface.device" || :)" = "$1" ] || continue
 		[ "$(uci -q get "$iface.disabled" || :)" != 1 ] || continue
@@ -56,15 +113,25 @@ validate() {
 	if [ -n "$key" ]; then
 		bytes=$(printf '%s' "$key" | wc -c)
 		[ "$bytes" -ge 8 ] && [ "$bytes" -le 63 ] || die 'WiFi password must be 8 to 63 characters long'
-	else
-		exists wireless.poclab.key || die 'A WiFi password is required when creating the network'
 	fi
 	printf '%s' "$radio" | grep -Eqx '[A-Za-z0-9_]+' || die 'Select a band'
-	[ "$(uci -q get "wireless.$radio" || :)" = wifi-device ] || die "Radio not found: $radio"
-	for iface in $(uci show wireless | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p"); do
+	if [ "$radio" = "$U60_RADIO" ] && is_u60; then
+		[ -d "/sys/class/net/$U60_IFACE" ] || die "Wireless interface not found: $U60_IFACE"
+		[ "$(uci -q get u60_wifi.radio_2g.enabled || echo 0)" != 1 ] ||
+			die 'The 2.4 GHz radio is enabled in the U60 WiFi settings; turn it off first'
+	else
+		[ "$(uci -q get "wireless.$radio" || :)" = wifi-device ] || die "Radio not found: $radio"
+	fi
+	for iface in $(uci show wireless 2>/dev/null | sed -n "s/^\(wireless\.[^.]*\)=wifi-iface$/\1/p"); do
 		[ "$iface" != wireless.poclab ] || continue
 		[ "$(uci -q get "$iface.ssid" || :)" != "$ssid" ] || die "Another WiFi already uses this name: $ssid"
 	done
+	if is_u60; then
+		for sec in radio_2g radio_5g radio_6g; do
+			[ "$(uci -q get "u60_wifi.$sec.ssid" || :)" != "$ssid" ] ||
+				die "Another WiFi already uses this name: $ssid"
+		done
+	fi
 	if ! exists network.poclab && ip -4 route show | grep -q "^$SUBNET\.0/24 "; then
 		die "Subnet already in use: $SUBNET.0/24"
 	fi
@@ -76,7 +143,7 @@ backup() {
 	[ ! -d "$dir" ] || return 0
 	mkdir -p "$dir"
 	chmod 0700 /etc/mitmcap/backup
-	for pkg in $PACKAGES; do cp -p "/etc/config/$pkg" "$dir/"; done
+	for pkg in $PACKAGES; do [ ! -f "/etc/config/$pkg" ] || cp -p "/etc/config/$pkg" "$dir/"; done
 }
 
 commit_changed() {
@@ -88,6 +155,10 @@ commit_changed() {
 apply() {
 	backup
 	trap revert_all EXIT
+	if [ "$radio" = "$U60_RADIO" ] && is_u60 && [ ! -f /etc/config/wireless ]; then
+		touch /etc/config/wireless
+		chmod 600 /etc/config/wireless
+	fi
 
 	if ! exists network.poclab; then
 		uci batch <<-UCI
@@ -112,6 +183,12 @@ apply() {
 			set dhcp.poclab.ra='disabled'
 			set dhcp.poclab.dhcpv6='disabled'
 		UCI
+	fi
+	if is_u60; then
+		# Give capture clients a real resolver: OpenClash fake-IP answers would send connections
+		# to 198.18.0.0/15, which OpenClash intercepts before the capture redirect takes effect.
+		uci -q get dhcp.poclab.dhcp_option 2>/dev/null | tr ' ' '\n' | grep -q '^6,' ||
+			uci add_list dhcp.poclab.dhcp_option='6,223.5.5.5,119.29.29.29'
 	fi
 	# poclab_mitm: device connections are redirected to the router's own proxy port, and the zone rejects access to the router by default, so allow it.
 	# Traffic connecting to that port directly is dropped by the nft guard chain.
@@ -166,21 +243,83 @@ apply() {
 	fi
 	fw4 check >/dev/null 2>&1 || die 'Firewall check failed, nothing was changed'
 
+	net_changed=$(uci changes network; uci changes dhcp; uci changes firewall)
+	commit_changed network dhcp firewall
+	if [ -n "$net_changed" ]; then
+		ubus call network reload
+		/etc/init.d/dnsmasq reload
+		/etc/init.d/firewall reload
+	fi
+
 	old_radio=$(uci -q get wireless.poclab.device || :)
+	wifi_was_off=''
+	if [ "$(uci -q get wireless.poclab.disabled || :)" = 1 ]; then
+		wifi_was_off=1
+	fi
 	if ! exists wireless.poclab; then
 		uci set wireless.poclab=wifi-iface
 		uci set wireless.poclab.mode='ap'
 		uci set wireless.poclab.network='poclab'
-		uci set wireless.poclab.encryption='psk2'
 		uci set wireless.poclab.isolate='1'
 	fi
 	uci set "wireless.poclab.device=$radio"
 	uci set "wireless.poclab.ssid=$ssid"
-	[ -z "$key" ] || uci set "wireless.poclab.key=$key"
-	uci -q delete wireless.poclab.disabled || :
+	if [ -n "$key" ]; then
+		uci set "wireless.poclab.key=$key"
+		uci set wireless.poclab.encryption='psk2'
+	else
+		uci -q delete wireless.poclab.key || :
+		uci set wireless.poclab.encryption='none'
+	fi
+	if [ -z "$wifi_was_off" ]; then
+		uci -q delete wireless.poclab.disabled || :
+	fi
+
+	if [ "$radio" = "$U60_RADIO" ] && is_u60; then
+		# Dedicated hostapd on wlan0 instead of netifd; the wireless section above is bookkeeping for LuCI/status.
+		openclash_bypass_add
+		key=$(uci -q get wireless.poclab.key || :)
+		cc=$(uci -q get u60_wifi.global.country_code 2>/dev/null || echo CN)
+		mkdir -p /etc/mitmcap
+		(
+			umask 077
+			{
+				printf '%s\n' \
+					'driver=nl80211' \
+					"interface=$U60_IFACE" \
+					'bridge=br-poclab' \
+					'ctrl_interface=/var/run/hostapd-mitmcap' \
+					"ssid=$ssid" \
+					'utf8_ssid=1' \
+					"country_code=${cc:-CN}" \
+					'hw_mode=g' \
+					'channel=6' \
+					'ieee80211n=1' \
+					'wmm_enabled=1' \
+					'ap_isolate=1'
+				[ -z "$key" ] || printf '%s\n' \
+					'wpa=2' \
+					'wpa_key_mgmt=WPA-PSK' \
+					'rsn_pairwise=CCMP' \
+					"wpa_passphrase=$key"
+			} > /etc/mitmcap/hostapd.conf
+		)
+		unset key
+		commit_changed wireless
+		trap - EXIT
+		if [ -n "$wifi_was_off" ]; then
+			/etc/init.d/mitmcap-wifi stop </dev/null >/dev/null 2>&1 || :
+		else
+			/etc/init.d/mitmcap-wifi enable
+			/etc/init.d/mitmcap-wifi reload || /etc/init.d/mitmcap-wifi restart
+			/etc/init.d/mitmcap reload
+		fi
+		return 0
+	fi
+
 	unset key
 
-	if [ "$(uci -q get "wireless.$radio.disabled" || :)" = 1 ]; then
+	if [ -z "$wifi_was_off" ] && [ "$(uci -q get "wireless.$radio.disabled" || :)" = 1 ]; then
 		touched="$touched wireless.$radio.disabled"
 		# Enabling a band also turns on its other WiFi networks (such as the system's default open WiFi), so disable and record them first.
 		for iface in $(active_ifaces "$radio"); do
@@ -192,16 +331,12 @@ apply() {
 		remember "radio $radio"
 	fi
 
-	net_changed=$(uci changes network; uci changes dhcp; uci changes firewall)
-	commit_changed network dhcp firewall
-	if [ -n "$net_changed" ]; then
-		ubus call network reload
-		/etc/init.d/dnsmasq reload
-		/etc/init.d/firewall reload
-	fi
 	# Turn on the WiFi only after the firewall is in effect, so devices cannot join before the isolation rules are in place.
 	commit_changed wireless
 	trap - EXIT
+	if [ -n "$wifi_was_off" ]; then
+		return 0
+	fi
 	if [ -n "$old_radio" ] && [ "$old_radio" != "$radio" ]; then wifi up "$old_radio"; fi
 	wifi up "$radio"
 	/etc/init.d/mitmcap reload
@@ -210,6 +345,11 @@ apply() {
 remove() {
 	require_clean
 	trap revert_all EXIT
+	if [ -f /etc/mitmcap/hostapd.conf ]; then
+		/etc/init.d/mitmcap-wifi stop 2>/dev/null || :
+		/etc/init.d/mitmcap-wifi disable 2>/dev/null || :
+		rm -f /etc/mitmcap/hostapd.conf
+	fi
 	radio=$(uci -q get wireless.poclab.device || :)
 	for section in wireless.poclab dhcp.poclab network.poclab network.poclab_dev \
 		firewall.poclab_web firewall.poclab_mitm firewall.poclab_dns firewall.poclab_dhcp firewall.poclab_wan firewall.poclab; do
@@ -234,10 +374,16 @@ remove() {
 	commit_changed $PACKAGES
 	trap - EXIT
 	rm -f "$STATE"
-	for name in $radios; do wifi up "$name"; done
+	if is_u60; then
+		# Radios are managed by the U60 firmware; leave them alone. Remove the placeholder file apply created if it is still empty.
+		[ -s /etc/config/wireless ] || rm -f /etc/config/wireless
+	else
+		for name in $radios; do wifi up "$name"; done
+	fi
 	ubus call network reload
 	/etc/init.d/dnsmasq reload
 	/etc/init.d/firewall reload
+	openclash_bypass_remove
 	rm -f /var/run/dnsmasq.*.br-poclab.dhcp
 	# A firewall reload leaves the chains of a removed zone behind, empty and unused.
 	for chain in $(nft list table inet fw4 2>/dev/null | sed -n 's/^[[:space:]]*chain \([a-z_]*_poclab\) {$/\1/p'); do

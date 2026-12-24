@@ -14,7 +14,7 @@ check() {
 	run sh -s <<-'REMOTE'
 		. /etc/openwrt_release
 		echo "System: $DISTRIB_ID $DISTRIB_RELEASE $DISTRIB_ARCH"
-		[ "$DISTRIB_ARCH" = aarch64_cortex-a53 ] || echo 'Warning: architecture mismatch, these packages will not work here.'
+		[ "$DISTRIB_ARCH" = aarch64_generic ] || echo 'Warning: architecture mismatch, these packages will not work here.'
 		echo; echo '== Memory and flash'; free -m 2>/dev/null || free; df -h /overlay /tmp
 		echo; echo '== Wireless (passwords omitted)'
 		uci show wireless | grep -E '=wifi-(device|iface)$|\.(ssid|device|network|disabled|encryption|band)='

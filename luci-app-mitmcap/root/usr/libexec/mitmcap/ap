@@ -1,0 +1,31 @@
+#!/bin/sh
+# Prepare wlan0 and run the dedicated capture AP hostapd instance.
+# Used on firmware that manages its radios outside netifd (ZTE U60 Pro: u60_wifi).
+
+CONF=/etc/mitmcap/hostapd.conf
+IFACE=wlan0
+
+[ -f "$CONF" ] || exit 0
+[ "$(uci -q get wireless.poclab.disabled || echo 0)" != 1 ] || exit 0
+[ "$(uci -q get u60_wifi.radio_2g.enabled || echo 0)" != 1 ] || {
+	logger -t mitmcap "2.4 GHz radio is in use by U60 WiFi, capture AP not started"
+	exit 0
+}
+
+tries=0
+until [ -d /sys/class/net/br-poclab ]; do
+	tries=$((tries + 1))
+	[ "$tries" -le 30 ] || {
+		logger -t mitmcap 'Capture bridge not found, AP not started: br-poclab'
+		exit 1
+	}
+	sleep 1 & wait $!
+done
+
+ip link set dev "$IFACE" down 2>/dev/null || :
+iw dev "$IFACE" set type __ap || exit 1
+ip link set dev "$IFACE" master br-poclab || exit 1
+ip link set dev "$IFACE" up || exit 1
+
+mkdir -p /var/run/hostapd-mitmcap
+exec /usr/sbin/hostapd "$CONF"

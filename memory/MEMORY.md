@@ -1,0 +1,91 @@
+# mitmproxy / mitmcap 项目记忆
+
+本目录是 mitmcap / mitmproxy 相关代码与记忆的唯一本地工作目录。
+
+- **代码根目录**：`/Users/elio/tern/mitmproxy`（Git 仓库：`sionnx/CVE-2026-114015-openwrt-mitmcap` + U60 Pro 适配改动）
+- **完整文档/记忆**：`memory/notion-doc.md`（本地镜像）；Notion 原文：https://app.notion.com/p/CVE-2026-114015-OpenWrt-mitmcap-4400a6c26e7580e8afb7d2ae5b44e5bb
+- **整理日期**：2026-12-24
+- **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 1.0.0-r25` 与 `mitmcap-runtime 13.0.0_pre20261218-r2`
+
+## 设备与环境
+
+- 路由器：`root@192.168.0.1`（hostname `U60Pro-OpenWrt`），OpenWrt 25.12.6 r33311-981c978eff，Linux 5.15.170-perf，Cortex-A55，约 1.6 GB 内存，overlay 可用约 774 MB
+- 包管理：apk-tools 3.0.5（aarch64）
+- 本地编译：macOS x86_64，Python 3.13 + uv，Rust 1.98.0，ziglang 0.17.1（uvx），Homebrew openssl@3 / zlib / pkg-config
+- 本地依赖设置：`export PATH="$HOME/.cargo/bin:$PATH"`；`export UV_CACHE_DIR=/tmp/uv-cache`（若 `~/.cache/uv` 权限异常）
+- 完整源码与补丁：仓库 `git diff` + 未跟踪的 `luci-app-mitmcap/root/etc/init.d/mitmcap-wifi`、`luci-app-mitmcap/root/usr/libexec/mitmcap/ap`
+
+## 当前路由器状态（2026-12-24 整理时实测）
+
+- 已安装包：
+  - `luci-app-mitmcap 1.0.0-r25`（noarch）
+  - `mitmcap-runtime 13.0.0_pre20261218-r2`（aarch64_generic，依赖 `python3`、`libgcc1`）
+- 抓包服务：`mitmcap.main.enabled=0`（已停止）；`ubus call mitmcap status` → `enabled=false, running=false, capturing=false, configured=true, ssid=Public, wifi=off, clients=0, setup=ok`
+- 抓包 WiFi：当前 SSID **Public**，无密码开放网络；`wireless.poclab.encryption='none'`；`wireless.poclab.disabled='1'`；2.4 GHz 信道 6，接口 `wlan0`，`ap_isolate=1`
+- 无线接口：`wlan0` 为 managed/DOWN（抓包 AP 关闭）；`wlan2` 为原固件 5 GHz 热点 `ylm`
+- 服务：`mitmcap-wifi` inactive；`mitmcap` active with no instances；`S99mitmcap`、`S99mitmcap-wifi` 等已 enable
+- 端口：当前无 `18080` / `8081` 监听
+- nft：当前无 `table inet mitmcap`（抓包停止时会清理；启动后为 `guard priority -170` + `capture nat priority -160`）
+- OpenClash：`openclash.config.lan_ac_mode=0`；`lan_ac_black_ips` 包含 `192.168.50.0/24`
+- 注意：SSID 曾从教程示例 `PoC-Lab` 改过 `aaa`，后又改为 `Public`；当前以 `Public` 为准
+- Notion 附件：最新 r25：`luci-app-mitmcap-1.0.0-r25.apk.zip`、`mitmcap-patched-src-r25.zip`、`mitmcap-runtime-13.0.0_pre20261218-r2.apk.zip`；历史 r24/r20 附件在文档第 7.2/7.3 节（已用 Notion MCP 同步 r25 文档）
+
+## 核心架构与配置
+
+- 抓包网桥：`br-poclab`（`192.168.50.1/24`）；DHCP 地址池 `192.168.50.100–149`
+- 抓包 WiFi DHCP DNS：`223.5.5.5`、`119.29.29.29`（避免 OpenClash fake-IP `198.18.0.0/15` 抢先拦截）
+- 透明代理：`192.168.50.1:18080`（mitmproxy transparent）；mitmweb：`http://192.168.0.1:8081`，token 用 `ubus call mitmcap token` 读取
+- CA：`/etc/mitmcap/ca/mitmproxy-ca-cert.pem`（客户端需信任 CA 才能解密 HTTPS）
+- LuCI 菜单：Services → EXP 114015（Traffic Capture / Capture Settings）
+- 防火墙：`poclab` zone 默认 `REJECT`，仅放行 DNS 53、DHCP 67/udp、代理端口 18080、到 `192.168.0.1` 的 80/8081；直接访问代理端口会被 nft guard 丢弃
+- nft 适配：本机内核无 nft_fib，原 `fib daddr type local` 替换为显式 `ip daddr 192.168.50.1 tcp dport 18080 drop`
+- OpenClash 共存：`guard -170` / `capture nat -160` 早于 OpenClash mangle `-150`；`lan_ac_mode=0` + 黑名单 `192.168.50.0/24`
+
+## 关键设计/适配决定（r14→r25）
+
+- **U60 固件无线**：`/etc/config/u60_wifi` + 自定义 hostapd 管理无线，无标准 UCI `wireless.*=wifi-device`；抓包 AP 使用独立 hostapd 在 `wlan0` 2.4 GHz ch6，合成 radio 名 `u60_2g`（设置页显示“2.4 GHz（wlan0，抓包专用）”）
+- **前提**：`u60_wifi.radio_2g.enabled` 必须为 0；若启用 2.4G 主 WiFi，`ap` 启动脚本会记录警告并退出，不抢占
+- **r21**：新增 WiFi 开关按钮与 `rpcd set_wifi_enabled`；`ap` 检查 `wireless.poclab.disabled`，关闭后重启路由器不自动开启
+- **r22**：按钮颜色随状态变化：WiFi 关闭 → 绿色“开启 WiFi”（`cbi-button-positive`）；WiFi 开启/启动中 → 红色“关闭 WiFi”（`cbi-button-negative`）
+- **r23**：支持无密码开放 WiFi（密码留空 → `encryption='none'`、删除 key、hostapd 无 wpa 配置）；有密码仍要求 8–63 位、WPA2-PSK
+- **r24**：保存 WiFi 设置时若原本关闭，只更新配置并保留 `disabled=1`，不启动 hostapd、不 reload mitmcap-wifi/mitmcap；原本开启则正常重启 AP
+- **r25**：修正 `setup` 注释（空密码=开放网络）；补全 i18n（`Wireless interface not found: %s`、2.4G 冲突提示）；`set_wifi_enabled` 开启前校验 `u60_wifi.radio_2g.enabled=0`；settings 轮询不再覆盖开关按钮禁用态；`remove` 清理空的 `/etc/config/wireless`；`deploy.sh check` 架构改为 `aarch64_generic`
+
+## 常用命令（从新目录执行）
+
+```sh
+cd /Users/elio/tern/mitmproxy
+export PATH="$HOME/.cargo/bin:$PATH"
+export UV_CACHE_DIR=/tmp/uv-cache
+
+./build.sh             # 仅重新打包（秒级）
+./build.sh all         # 全量编译（约 8–10 分钟）
+ROUTER=root@192.168.0.1 ./deploy.sh check
+ROUTER=root@192.168.0.1 ./deploy.sh app    # 仅更新插件
+ROUTER=root@192.168.0.1 ./deploy.sh install
+```
+
+路由器上（或 ssh 后）：
+
+```sh
+ubus call mitmcap status
+ubus call mitmcap set_enabled '{"enabled":true}'
+ubus call mitmcap set_wifi_enabled '{"enabled":true}'
+ubus call mitmcap wifi_set '{"ssid":"Public","key":"","radio":"u60_2g"}'
+cat /var/run/mitmcap/setup.state
+```
+
+## 已知限制/注意
+
+- 抓包 WiFi 与 U60 2.4G 主 WiFi 冲突；保持 `u60_wifi.radio_2g.enabled=0`
+- OpenClash 必须保持 `lan_ac_mode=0`（黑名单模式），改白名单可能导致抓包流量被 OpenClash 劫持
+- 客户端手动把 DNS 指向 `192.168.50.1` 可能经 dnsmasq→OpenClash 拿到 fake-IP，属于当前配置边界
+- HTTPS 解密需客户端信任 CA；`launcher.py` 强制启用 boringfail=true（上游 PR #8731）
+- 未执行路由器重启验证开机自启；未执行卸载流程
+- 当前 WiFi 关闭且抓包停止；需要抓包时先开 WiFi，再点 Start capture
+
+## 外部记录
+
+- Notion 文档（完整安装教程、当前完整代码、验证记录、安装包与附件）：https://app.notion.com/p/CVE-2026-114015-OpenWrt-mitmcap-4400a6c26e7580e8afb7d2ae5b44e5bb
+- 本地镜像：`memory/notion-doc.md`
+- 原仓库：https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap

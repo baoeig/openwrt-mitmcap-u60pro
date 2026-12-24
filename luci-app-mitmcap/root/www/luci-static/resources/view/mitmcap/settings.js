@@ -10,6 +10,7 @@
 const callStatus = rpc.declare({ object: 'mitmcap', method: 'status' });
 const callWifiGet = rpc.declare({ object: 'mitmcap', method: 'wifi_get' });
 const callWifiSet = rpc.declare({ object: 'mitmcap', method: 'wifi_set', params: [ 'ssid', 'key', 'radio' ] });
+const callWifiEnable = rpc.declare({ object: 'mitmcap', method: 'set_wifi_enabled', params: [ 'enabled' ] });
 const callLog = rpc.declare({ object: 'mitmcap', method: 'log', expect: { log: '' } });
 
 const BANDS = { '2g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz' };
@@ -28,8 +29,9 @@ const CSS = `
 	--mc-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") }
 .mc-eye.mc-shown::before { --mc-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E") }
 .mc-foot { display:flex; justify-content:flex-end; padding:.25rem var(--section-inset, 1.25rem) 1.25rem }
-.mc-head { display:flex; align-items:center; justify-content:space-between; padding-right:var(--section-inset, 1.25rem) }
+.mc-head { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding-right:var(--section-inset, 1.25rem) }
 .mc-head h3 { flex:1; background:none; box-shadow:none }
+.mc-head-actions { display:flex; align-items:center; gap:.75rem; flex:none }
 .mc-log { margin:0 var(--section-inset, 1.25rem) 1.25rem; padding:.5rem 0; max-height:20rem; overflow:auto;
 	border-radius:var(--radius-control, 6px); background:rgba(127,127,127,.08); font-size:.8125rem; line-height:1.6 }
 .mc-row { display:flex; gap:1rem; padding:.2rem 1rem }
@@ -77,7 +79,9 @@ return view.extend({
 			.then(() => callStatus().catch(() => null)) // Requests may fail briefly while the network reloads
 			.then(status => {
 				if (status && status.setup === 'ok')
-					return this.notify(_('WiFi settings applied. The radio may need up to a minute to start.'), 'info');
+					return this.notify(status.wifi === 'off'
+						? _('WiFi settings saved. The WiFi is currently turned off.')
+						: _('WiFi settings applied. The radio may need up to a minute to start.'), 'info');
 				if (status && status.setup.startsWith('error:'))
 					return this.notify(_('Failed to apply settings: %s').format(messages.translate(status.setup.slice(6).trim())), 'danger');
 				if (tries <= 0)
@@ -94,6 +98,23 @@ return view.extend({
 		});
 	},
 
+	toggleWifi() {
+		if (this.toggling)
+			return;
+		const disable = this.status && this.status.wifi !== 'off';
+		this.toggling = true;
+		this.wifiButton.disabled = true;
+		return callWifiEnable(disable ? 0 : 1).then(res => {
+			if (!res.ok)
+				return this.notify(messages.translate(res.message), 'danger');
+			return callStatus().then(status => this.updateWifi(status));
+		}).catch(() => this.notify(_('Request failed'), 'danger'))
+			.finally(() => {
+				this.toggling = false;
+				this.wifiButton.disabled = false;
+			});
+	},
+
 	refreshLog() {
 		return callLog().then(log => {
 			const rows = log.split('\n').filter(line => line).map(parseLog).reverse();
@@ -105,6 +126,7 @@ return view.extend({
 	},
 
 	updateWifi(status) {
+		this.status = status;
 		const state = messages.wifiState(status);
 		const parts = [ state.label ];
 		if (status.wifi === 'on')
@@ -112,6 +134,13 @@ return view.extend({
 		this.wifiState.className = 'mc-state ' + state.class;
 		this.wifiState.style.display = status.configured ? '' : 'none';
 		dom.content(this.wifiState, [ E('span', { class: 'mc-dot' }), E('span', {}, [ parts.join(' · ') ]) ]);
+		if (this.wifiButton) {
+			const wifiOn = status.wifi !== 'off';
+			this.wifiButton.textContent = wifiOn ? _('Turn WiFi off') : _('Turn WiFi on');
+			this.wifiButton.className = 'btn cbi-button ' + (wifiOn ? 'cbi-button-negative' : 'cbi-button-positive');
+			this.wifiButton.style.display = status.configured ? '' : 'none';
+			this.wifiButton.disabled = this.toggling || status.setup === 'running';
+		}
 	},
 
 	showKey(eye, visible) {
@@ -123,27 +152,34 @@ return view.extend({
 
 	renderWifi(wifi, status) {
 		this.wifiState = E('div', { class: 'mc-state' });
+		this.wifiButton = E('button', { type: 'button', class: 'btn cbi-button cbi-button-neutral', click: ui.createHandlerFn(this, 'toggleWifi') });
 		this.updateWifi(status);
 		poll.add(() => callStatus().then(status => this.updateWifi(status)), 5);
 
 		this.ssid = E('input', { type: 'text', class: 'cbi-input-text', maxlength: 32, value: wifi.ssid });
 		this.key = E('input', {
 			type: 'password', class: 'cbi-input-text', maxlength: 63, autocomplete: 'new-password',
-			value: wifi.key, placeholder: wifi.key ? _('Leave empty to keep the current password') : _('8 to 63 characters')
+			value: wifi.key, placeholder: _('Leave empty for open WiFi (no password)')
 		});
 		const eye = E('button', { type: 'button', class: 'mc-eye', click: () => this.showKey(eye, this.key.type === 'password') });
 		this.showKey(eye, false);
 		const preferred = wifi.radio || (wifi.radios.find(r => r.disabled) || wifi.radios[0] || {}).name;
 		this.radio = E('select', { class: 'cbi-input-select' }, wifi.radios.map(r =>
 			E('option', { value: r.name, selected: r.name === preferred ? '' : null },
-				[ (r.disabled ? _('%s (%s, currently off)') : '%s (%s)').format(BANDS[r.band] || r.band || _('Unknown band'), r.name) ])));
+				[ r.name === 'u60_2g'
+					? _('2.4 GHz (wlan0, dedicated capture AP)')
+					: (r.disabled ? _('%s (%s, currently off)') : '%s (%s)').format(BANDS[r.band] || r.band || _('Unknown band'), r.name) ])));
 
 		return E('div', { class: 'cbi-section' }, [
-			E('div', { class: 'mc-head' }, [ E('h3', {}, [ _('Capture WiFi') ]), this.wifiState ]),
+			E('div', { class: 'mc-head' }, [
+				E('h3', {}, [ _('Capture WiFi') ]),
+				E('div', { class: 'mc-head-actions' }, [ this.wifiState, this.wifiButton ])
+			]),
 			E('div', { class: 'cbi-section-descr' }, [ _('Devices on this WiFi are captured automatically. It uses its own subnet, isolated from the main network.') ]),
 			E('div', { class: 'cbi-section-node' }, [
 				field(_('WiFi name'), this.ssid),
-				field(_('Password'), E('div', { class: 'mc-key' }, [ this.key, eye ])),
+				field(_('Password'), E('div', { class: 'mc-key' }, [ this.key, eye ]),
+					_('Leave empty to create an open WiFi without password; otherwise 8 to 63 characters.')),
 				field(_('WiFi band'), this.radio, _('Saving restarts this radio and briefly disconnects its devices.'))
 			]),
 			E('div', { class: 'mc-foot' }, [

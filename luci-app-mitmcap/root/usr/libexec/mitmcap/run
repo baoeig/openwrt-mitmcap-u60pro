@@ -60,7 +60,8 @@ until listening "$MITMCAP_PROXY_IP:$PROXY_PORT" && listening "$MITMCAP_WEB_IP:$W
 done
 
 # 198.18.0.0/15 is OpenClash's fake-ip range and must not be added to bypass.
-# Priority -160 runs before OpenClash's UDP handling (-150), and -110 before its TCP redirect (-100).
+# Both chains run before OpenClash's TProxy (priority -150): redirected packets then target
+# 192.168.50.1, which OpenClash returns early as a local network.
 nft -f - <<NFT || { log 'Failed to load nft rules'; finish 1; }
 table inet mitmcap {
 	set bypass4 {
@@ -70,17 +71,16 @@ table inet mitmcap {
 			172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 }
 	}
 	chain guard {
-		type filter hook prerouting priority -160; policy accept;
+		type filter hook prerouting priority -170; policy accept;
 		iifname != "$MITMCAP_DEVICE" return
-		tcp dport $PROXY_PORT fib daddr type local counter drop comment "block direct access to the proxy port"
+		ip daddr $MITMCAP_PROXY_IP tcp dport $PROXY_PORT counter drop comment "block direct access to the proxy port"
 		ip daddr != @bypass4 udp dport 443 counter reject comment "make HTTP/3 fall back to TCP"
 	}
 	chain capture {
-		type nat hook prerouting priority -110; policy accept;
+		type nat hook prerouting priority -160; policy accept;
 		iifname != "$MITMCAP_DEVICE" return
 		meta nfproto != ipv4 return
 		ip daddr @bypass4 return
-		fib daddr type local return
 		tcp dport 53 return
 		$port_match counter redirect to :$PROXY_PORT
 	}

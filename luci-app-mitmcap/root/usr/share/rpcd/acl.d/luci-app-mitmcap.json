@@ -6,7 +6,7 @@
 			"uci": [ "mitmcap" ]
 		},
 		"write": {
-			"ubus": { "mitmcap": [ "token", "clear", "set_enabled", "wifi_get", "wifi_set" ] },
+			"ubus": { "mitmcap": [ "token", "clear", "set_enabled", "set_wifi_enabled", "wifi_get", "wifi_set" ] },
 			"uci": [ "mitmcap" ]
 		}
 	}

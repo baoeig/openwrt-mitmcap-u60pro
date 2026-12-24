@@ -5,6 +5,11 @@
 RUN_DIR=/var/run/mitmcap
 SETUP=/usr/libexec/mitmcap/setup
 
+is_u60() {
+	[ -f /etc/config/u60_wifi ] || return 1
+	[ -z "$(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p')" ]
+}
+
 reply() { # success message
 	json_init
 	json_add_boolean ok "$1"
@@ -16,7 +21,18 @@ wifi_state() { # Sets wifi (on/starting/off) and clients, based on the driver's 
 	wifi=off clients=0
 	local radio ifname
 	radio=$(uci -q get wireless.poclab.device) || return
-	[ "$(uci -q get wireless.poclab.disabled)" != 1 ] && [ "$(uci -q get "wireless.$radio.disabled")" != 1 ] || return
+	[ "$(uci -q get wireless.poclab.disabled)" != 1 ] || return
+	if [ "$radio" = u60_2g ] && is_u60; then
+		[ -f /etc/mitmcap/hostapd.conf ] || return
+		[ "$(uci -q get "wireless.$radio.disabled" || echo 0)" != 1 ] || return
+		wifi=starting
+		iw dev wlan0 info 2>/dev/null | grep -q 'type AP' || return
+		[ "$(iw dev wlan0 info 2>/dev/null | sed -n 's/^[[:space:]]*ssid //p')" = "$(uci -q get wireless.poclab.ssid)" ] || return
+		wifi=on
+		clients=$(iw dev wlan0 station dump 2>/dev/null | grep -c '^Station ')
+		return
+	fi
+	[ "$(uci -q get "wireless.$radio.disabled")" != 1 ] || return
 	wifi=starting
 	ifname=$(ubus call network.wireless status 2>/dev/null | jsonfilter -q -e '@[*].interfaces[@.section="poclab"].ifname')
 	[ -n "$ifname" ] || return
@@ -54,13 +70,22 @@ wifi_get() {
 	json_add_string radio "$(uci -q get wireless.poclab.device)"
 	json_add_string key "$(uci -q get wireless.poclab.key)"
 	json_add_array radios
-	for name in $(uci show wireless | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p'); do
+	has_std=0
+	for name in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p'); do
+		has_std=1
 		json_add_object ''
 		json_add_string name "$name"
 		json_add_string band "$(uci -q get "wireless.$name.band")"
 		json_add_boolean disabled "$(uci -q get "wireless.$name.disabled" || echo 0)"
 		json_close_object
 	done
+	if [ "$has_std" = 0 ] && is_u60; then
+		json_add_object ''
+		json_add_string name u60_2g
+		json_add_string band 2g
+		json_add_boolean disabled 0
+		json_close_object
+	fi
 	json_close_array
 	json_dump
 }
@@ -97,6 +122,39 @@ set_enabled() {
 	reply 1 ''
 }
 
+set_wifi_enabled() {
+	json_load "$1"
+	json_get_var enabled enabled
+	[ "$enabled" = 1 ] || enabled=0
+	local radio
+	radio=$(uci -q get wireless.poclab.device) || { reply 0 'Capture WiFi not created yet'; return; }
+	if [ "$radio" = u60_2g ] && is_u60; then
+		if [ "$enabled" = 1 ]; then
+			[ -f /etc/mitmcap/hostapd.conf ] || { reply 0 'Capture WiFi not created yet'; return; }
+			[ "$(uci -q get u60_wifi.radio_2g.enabled || echo 0)" != 1 ] ||
+				{ reply 0 'The 2.4 GHz radio is enabled in the U60 WiFi settings; turn it off first'; return; }
+			uci -q delete wireless.poclab.disabled || :
+			uci commit wireless
+			/etc/init.d/mitmcap-wifi enable
+			/etc/init.d/mitmcap-wifi restart </dev/null >/dev/null 2>&1
+		else
+			uci set wireless.poclab.disabled='1'
+			uci commit wireless
+			/etc/init.d/mitmcap-wifi stop </dev/null >/dev/null 2>&1
+		fi
+		reply 1 ''
+		return
+	fi
+	if [ "$enabled" = 1 ]; then
+		uci -q delete wireless.poclab.disabled || :
+	else
+		uci set wireless.poclab.disabled='1'
+	fi
+	uci commit wireless
+	( [ -x /sbin/wifi ] && wifi reload >/dev/null 2>&1 ) || :
+	reply 1 ''
+}
+
 clear_flows() {
 	pid=$(cat "$RUN_DIR/pid" 2>/dev/null)
 	if [ -n "$pid" ] && kill -USR1 "$pid" 2>/dev/null; then reply 1 ''; else reply 0 'Capture service is not running'; fi
@@ -108,9 +166,9 @@ text() { # field content
 	json_dump
 }
 
-case "$1" in
+	case "$1" in
 	list)
-		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
+		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"set_wifi_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
 		;;
 	call)
 		read -r input
@@ -119,6 +177,7 @@ case "$1" in
 			wifi_get) wifi_get ;;
 			wifi_set) wifi_set "$input" ;;
 			set_enabled) set_enabled "$input" ;;
+			set_wifi_enabled) set_wifi_enabled "$input" ;;
 			clear) clear_flows ;;
 			token) text token "$(cat "$RUN_DIR/token" 2>/dev/null)" ;;
 			log) text log "$(logread | grep -E ' (mitmcap|run\[[0-9]+\]): ' | grep -v 'Using a plaintext password' | tail -n 100)" ;;

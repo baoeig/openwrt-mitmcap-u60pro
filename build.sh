@@ -13,7 +13,7 @@ MITM_REPO=https://github.com/mitmproxy/mitmproxy.git
 MITM_COMMIT=70c61f8cb4a237e645400471307cbd97f5af0a4a
 MITM_PR=8731
 RUNTIME_VERSION=13.0.0_pre20261218-r2
-APP_VERSION=1.0.0-r14
+APP_VERSION=1.0.0-r25
 RUST=1.98.0
 RS_VERSION=0.12.16
 RS_SHA=4781c3b282a9cd2937e87d7db25ede8f22651f1961a92ec1ecd026b4fab5eb72
@@ -89,7 +89,8 @@ build_apk_tool() {
 	sed -i '' -e 's/apk_id_cache_resolve_user(idc, fi.uid)/APK_BLOB_STRLIT("root")/' \
 		-e 's/apk_id_cache_resolve_group(idc, fi.gid)/APK_BLOB_STRLIT("root")/' build/apk-tools/src/app_mkpkg.c
 	(
-		export PKG_CONFIG_PATH=/opt/homebrew/opt/openssl@3/lib/pkgconfig:/opt/homebrew/opt/zlib/lib/pkgconfig
+		BREW_PREFIX=$(brew --prefix)
+		export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix zlib)/lib/pkgconfig"
 		cd build/apk-tools
 		VERSION=3.0.5 uvx meson setup ../apk-build -Ddocs=disabled -Dhelp=disabled -Ddefault_library=static \
 			-Durl_backend=wget -Dzstd=disabled -Dpython=disabled -Dtests=disabled -Dcrypto_backend=openssl
@@ -112,11 +113,11 @@ pack() {
 	python3 packaging/po2lmo.py luci-app-mitmcap/po/zh_Hans/mitmcap.po "$app/usr/lib/lua/luci/i18n/mitmcap.zh-cn.lmo"
 	clean_modes "$app"
 	clean_modes build/runtime
-	chmod 755 "$app"/etc/init.d/mitmcap "$app"/usr/libexec/rpcd/mitmcap "$app"/usr/libexec/mitmcap/{run,setup}
+	chmod 755 "$app"/etc/init.d/mitmcap "$app"/etc/init.d/mitmcap-wifi "$app"/usr/libexec/rpcd/mitmcap "$app"/usr/libexec/mitmcap/{ap,run,setup}
 	chmod 600 "$app"/etc/config/mitmcap
 
 	"$apk" mkpkg --xattrs=no --files build/runtime --output "dist/mitmcap-runtime-$RUNTIME_VERSION.apk" \
-		--info name:mitmcap-runtime --info "version:$RUNTIME_VERSION" --info arch:aarch64_cortex-a53 \
+		--info name:mitmcap-runtime --info "version:$RUNTIME_VERSION" --info arch:aarch64_generic \
 		--info "description:mitmproxy (main ${MITM_COMMIT:0:8}) with dependencies, built for musl" --info license:MIT --info origin:mitmcap \
 		--info url:https://mitmproxy.org/ --info maintainer:local --info 'depends:python3 libgcc1'
 	"$apk" mkpkg --xattrs=no --files "$app" --output "dist/luci-app-mitmcap-$APP_VERSION.apk" \

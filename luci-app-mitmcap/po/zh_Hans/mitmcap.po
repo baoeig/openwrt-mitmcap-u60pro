@@ -69,6 +69,15 @@ msgstr "暂无日志"
 msgid "Leave empty to keep the current password"
 msgstr "留空表示不修改"
 
+msgid "Leave empty for open WiFi (no password)"
+msgstr "留空表示无密码（开放 WiFi）"
+
+msgid "Leave empty to create an open WiFi without password; otherwise 8 to 63 characters."
+msgstr "留空则创建无密码的开放 WiFi，否则需填写 8–63 位密码。"
+
+msgid "2.4 GHz (wlan0, dedicated capture AP)"
+msgstr "2.4 GHz（wlan0，抓包专用）"
+
 msgid "8 to 63 characters"
 msgstr "8 到 63 个字符"
 
@@ -278,3 +287,24 @@ msgstr "显示密码"
 
 msgid "Hide WiFi password"
 msgstr "隐藏密码"
+
+msgid "Turn WiFi off"
+msgstr "关闭 WiFi"
+
+msgid "Turn WiFi on"
+msgstr "开启 WiFi"
+
+msgid "The capture WiFi is turned off. Turn it on to capture traffic."
+msgstr "抓包 WiFi 已关闭，开启后才能抓包。"
+
+msgid "Request failed"
+msgstr "操作失败"
+
+msgid "WiFi settings saved. The WiFi is currently turned off."
+msgstr "WiFi 设置已保存。WiFi 当前处于关闭状态。"
+
+msgid "Wireless interface not found: %s"
+msgstr "未找到无线接口：%s"
+
+msgid "The 2.4 GHz radio is enabled in the U60 WiFi settings; turn it off first"
+msgstr "U60 WiFi 设置中已开启 2.4 GHz 频段，请先关闭"
