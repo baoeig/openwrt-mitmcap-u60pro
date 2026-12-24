@@ -1,6 +1,6 @@
 ## 1. 概览
 
-本文记录在 <b>ZTE U60 Pro OpenWrt 路由器</b> 上安装并运行 [sionnx/CVE-2026-114015-openwrt-mitmcap](https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap)（mitmproxy 透明代理抓包 + LuCI 插件）的完整过程、当前适配代码与安装包。
+本文记录在 <b>ZTE U60 Pro OpenWrt 路由器</b> 上安装并运行 mitmcap（mitmproxy 透明代理抓包 + LuCI 插件）的完整过程、当前适配代码与安装包；当前适配代码独立仓库为 [baoeig/openwrt-mitmcap-u60pro](https://github.com/baoeig/openwrt-mitmcap-u60pro)，上游原仓库为 [sionnx/CVE-2026-114015-openwrt-mitmcap](https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap)。
 
 项目名称中的 CVE-2026-114015 为仓库作者命名，功能是“为专用 WiFi 用 mitmproxy 抓包”（仅供学习研究）。
 
@@ -12,7 +12,8 @@
 - <b>内核</b>：Linux 5.15.170-perf aarch64；CPU part 0xd05（Cortex-A55）；内存约 1.6 GB；overlay 可用约 774 MB
 - <b>包管理</b>：apk-tools 3.0.5（aarch64）
 - <b>本地编译机</b>：macOS x86\_64（x86\_64-apple-darwin），Python 3.13、uv、Rust 1.98.0、ziglang 0.17.1（uvx 安装）、Homebrew openssl@3 / zlib / pkg-config
-- <b>原仓库</b>：[https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap（适配源码位于](https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap%EF%BC%88%E9%80%82%E9%85%8D%E6%BA%90%E7%A0%81%E4%BD%8D%E4%BA%8E) /Users/elio/tern/mitmproxy）
+- <b>适配仓库</b>：[baoeig/openwrt-mitmcap-u60pro](https://github.com/baoeig/openwrt-mitmcap-u60pro)（独立仓库，非 fork；本地路径 /Users/elio/tern/mitmproxy）
+- <b>原仓库（upstream）</b>：[sionnx/CVE-2026-114015-openwrt-mitmcap](https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap)
 - <b>记录日期</b>：2026-12-24
 
 ### 当前安装与运行状态（2026-12-24 实测）
@@ -56,12 +57,12 @@ ssh root@192.168.0.1 'cat /etc/openwrt_release; apk --version; cat /etc/apk/arch
 ### 2.2 获取源码与适配补丁
 
 ```txt
-git clone --depth=1 https://github.com/sionnx/CVE-2026-114015-openwrt-mitmcap.git /Users/elio/tern/mitmproxy
+git clone https://github.com/baoeig/openwrt-mitmcap-u60pro.git /Users/elio/tern/mitmproxy
 cd /Users/elio/tern/mitmproxy
-# 应用本记录的适配改动（/Users/elio/tern/mitmproxy 已包含；补丁见第 7 节附件）
+# 适配改动（r21–r25）已包含在该独立仓库中；上游原仓库为 sionnx/CVE-2026-114015-openwrt-mitmcap，补丁见第 7 节附件
 ```
 
-原仓库针对标准 OpenWrt 编写，在本 U60Pro 固件上做了以下适配：
+适配仓库基于原仓库（针对标准 OpenWrt 编写），在本 U60Pro 固件上做了以下适配：
 
 - <code>build.sh</code>：目标包架构从 aarch64\_cortex-a53 改为 aarch64\_generic；PKG\_CONFIG\_PATH 改为按 brew --prefix 探测；chmod 列表加入新文件；APP\_VERSION 升至 1.0.0-r25。
 - <code>deploy.sh</code>：<code>check</code> 架构校验从 aarch64\_cortex-a53 改为 aarch64\_generic（r25）。
