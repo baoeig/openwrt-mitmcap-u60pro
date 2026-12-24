@@ -222,6 +222,20 @@ pre-deinstall 会执行 /usr/libexec/mitmcap/setup remove：停止 mitmcap 与 m
 
 ---
 
+### 2.11 一键安装脚本（<code>install.sh</code>）
+
+项目根目录新增 <code>install.sh</code>：自动构建缺失的安装包（或复用 <code>dist/</code>），通过 SSH 安装 r25 插件与运行时，并调用 rpcd 创建抓包 WiFi：
+
+```bash
+./install.sh                                  # 默认 SSID Public（开放）、radio u60_2g、ROUTER root@192.168.0.1
+./install.sh --ssid Home --key secret123      # 创建 WPA2 WiFi（密码 8-63 位）
+./install.sh --no-wifi                        # 只安装插件
+./install.sh --build                          # 先执行 ./build.sh all 全量重建
+ROUTER=root@192.168.0.1 ./install.sh          # 覆盖路由器地址
+```
+
+前提：SSH 密钥登录、路由器可联网安装 python3 依赖、U60 主 2.4G 已关闭（<code>u60_wifi.radio_2g.enabled=0</code>）；缺少 <code>build/</code> 时首次运行自动执行 <code>./build.sh all</code>。
+
 ## 3. 改动清单（r14→r25）
 
 ### 3.1 适配改动汇总
@@ -230,6 +244,7 @@ pre-deinstall 会执行 /usr/libexec/mitmcap/setup remove：停止 mitmcap 与 m
 | --- | --- |
 | <code>build.sh</code> | 包架构改为 aarch64\_generic；brew prefix 探测 PKG\_CONFIG\_PATH；chmod 加入新脚本；APP\_VERSION 1.0.0-r25 |
 | <code>deploy.sh</code> | <code>check</code> 架构校验改为 aarch64\_generic（r25） |
+| <code>install.sh</code> | 一键安装脚本：构建缺失包、SSH 安装、创建 WiFi 并等待 setup；支持 --ssid/--key/--radio/--no-wifi/--build |
 | etc/init.d/mitmcap-wifi | 新增：procd 管理 /usr/libexec/mitmcap/ap；停止时恢复 wlan0 为 managed 并清理 hostapd 运行目录 |
 | etc/init.d/mitmcap | 抓包服务 procd 管理；环境变量传参；停止时兜底清理 nft 表 inet mitmcap |
 | usr/libexec/mitmcap/ap | 新增：U60 抓包 AP 启动器；检查 disabled 与 u60 radio\_2g；调用 hostapd 运行 /etc/mitmcap/hostapd.conf |
