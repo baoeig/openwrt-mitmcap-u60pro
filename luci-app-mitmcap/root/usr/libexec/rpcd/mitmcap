@@ -55,7 +55,28 @@ wifi_state() { # Sets wifi (on/starting/off) and clients, based on the driver's 
 	clients=$(ubus call "hostapd.$ifname" get_clients 2>/dev/null | jsonfilter -q -e '@.clients[*].authorized' | grep -c true)
 }
 
+sync_auto_passthrough() {
+	local file=/etc/mitmcap/auto-passthrough/hosts
+	[ -s "$file" ] || return 0
+	uci -q get mitmcap.main >/dev/null || return 0
+	local existing host added=0
+	existing=$(uci -q get mitmcap.main.ignore_host 2>/dev/null)
+	for host in $(cat "$file" 2>/dev/null); do
+		host=$(printf '%s' "$host" | tr 'A-F' 'a-f')
+		printf '%s' "$host" | grep -Eqx '([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?' || continue
+		case " $existing " in *" $host "*) ;; *)
+			uci add_list mitmcap.main.ignore_host="$host"
+			existing="$existing $host"
+			added=1
+			;;
+		esac
+	done
+	[ "$added" = 1 ] && uci commit mitmcap
+	: > "$file"
+}
+
 status() {
+	sync_auto_passthrough
 	wifi_state
 	json_init
 	json_add_boolean enabled "$(uci -q get mitmcap.main.enabled || echo 0)"
@@ -83,8 +104,8 @@ status() {
 	json_add_string setup "$(cat "$RUN_DIR/setup.state" 2>/dev/null)"
 	json_add_string stats "$(cat "$RUN_DIR/status.json" 2>/dev/null)"
 	json_add_string reloc "$(cat "$RUN_DIR/reloc-status.json" 2>/dev/null)"
-	json_add_array auto_passthrough
-	for host in $(cat /etc/mitmcap/auto-passthrough/hosts 2>/dev/null); do
+	json_add_array ignore_host
+	for host in $(uci -q get mitmcap.main.ignore_host 2>/dev/null); do
 		json_add_string '' "$host"
 	done
 	json_close_array

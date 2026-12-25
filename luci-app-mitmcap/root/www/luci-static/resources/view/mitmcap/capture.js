@@ -310,13 +310,13 @@ return view.extend({
 		this.wifiButton.style.display = status.configured ? '' : 'none';
 		this.clearButton.disabled = this.openButton.disabled = !on;
 
-		const passHosts = Array.isArray(status.auto_passthrough)
-			? status.auto_passthrough
+		const passHosts = Array.isArray(status.ignore_host)
+			? status.ignore_host
 			: (stats.passthrough || []).map(p => p.client && p.client !== '*' ? '%s (%s)'.format(p.host, p.client) : p.host);
 		const notes = [];
 		if (passHosts.length)
 			notes.push(E('div', { class: 'mc-pass' }, [
-				text('div', { class: 'mc-pass-title' }, _('Auto-passed through after certificate failure: %d').format(passHosts.length)),
+				text('div', { class: 'mc-pass-title' }, _('Hosts not to decrypt: %d').format(passHosts.length)),
 				E('ul', { class: 'mc-pass-list' }, passHosts.map(h => text('li', {}, h)))
 			]));
 		const signature = JSON.stringify(passHosts);
