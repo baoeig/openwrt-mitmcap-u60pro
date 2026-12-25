@@ -488,3 +488,9 @@ msgstr "请至少选择一个要抓包的客户端"
 
 msgid "Failed to apply capture rules"
 msgstr "应用抓包规则失败"
+
+msgid "All clients"
+msgstr "全部客户端"
+
+msgid "Capture only the selected client; empty captures all clients"
+msgstr "只抓包所选客户端；不选择则抓包全部客户端"

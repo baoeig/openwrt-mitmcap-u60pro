@@ -43,13 +43,7 @@ const CSS = `
 .mc-frame { display:block; box-sizing:border-box; width:100%; border:1px solid rgba(128,128,128,.3); border-radius:6px; background:#fff }
 .mc-empty { padding:4rem 1.25rem; text-align:center }
 .mc-empty p { margin:0 0 1rem; padding:0 }
-.mc-clients { border:1px solid rgba(128,128,128,.25); border-radius:6px; padding:.75rem 1rem; margin:-.5rem 0 1rem; display:flex; flex-direction:column; gap:.5rem }
-.mc-clients h3 { margin:0; padding:0; border:none; background:none; font-size:.95rem }
-.mc-hint { margin:0; padding:0; font-size:.8125rem; color:var(--muted-text, #888) }
-.mc-client-modes { display:flex; flex-wrap:wrap; gap:.5rem 1.5rem }
-.mc-client-rows { display:flex; flex-direction:column; gap:.35rem; max-height:12rem; overflow:auto }
-.mc-client-row { display:flex; align-items:center; gap:.4rem; font-size:.875rem }
-.mc-clients-actions { display:flex; gap:.5rem }
+.mc-client-select { max-width:14rem }
 `;
 
 return view.extend({
@@ -155,123 +149,72 @@ return view.extend({
 		data = data || {};
 		this.clientState = {
 			capture_all: this.isCaptureAll(data.capture_all),
-			selected: new Set((data.capture_clients || []).map(m => String(m).toLowerCase())),
-			connected: this.normalizeClientList(data.clients),
-			dirty: false
+			selected: (data.capture_clients || []).map(m => String(m).toLowerCase()),
+			connected: this.normalizeClientList(data.clients)
 		};
 	},
 
 	syncClientState(data) {
+		data = data || {};
 		if (!this.clientState) {
 			this.initClientState(data);
 			return;
 		}
-		data = data || {};
 		const st = this.clientState;
 		st.connected = this.normalizeClientList(data.clients);
-		if (!st.dirty) {
+		if (!this.clientSaving) {
 			st.capture_all = this.isCaptureAll(data.capture_all);
-			st.selected = new Set((data.capture_clients || []).map(m => String(m).toLowerCase()));
+			st.selected = (data.capture_clients || []).map(m => String(m).toLowerCase());
 		}
 	},
 
-	renderClients() {
-		if (!this.clientsBox || !this.clientState)
+	clientValue() {
+		const st = this.clientState;
+		if (!st || st.capture_all)
+			return '';
+		return st.selected[0] || '';
+	},
+
+	renderClientSelect() {
+		if (!this.clientSelect || !this.clientState)
 			return;
 		const st = this.clientState;
-		const order = [];
+		const current = this.clientValue();
 		const byMac = new Map();
+		const order = [];
 		st.connected.forEach(c => {
 			if (byMac.has(c.mac))
 				return;
 			byMac.set(c.mac, c);
 			order.push(c.mac);
 		});
-		st.selected.forEach(m => {
-			if (byMac.has(m))
-				return;
-			byMac.set(m, null);
-			order.push(m);
-		});
-
-		const allRadio = E('input', { type: 'radio', name: 'mc-capture-mode', value: 'all' });
-		allRadio.checked = st.capture_all;
-		allRadio.addEventListener('change', () => {
-			if (!allRadio.checked)
-				return;
-			st.capture_all = true;
-			st.dirty = true;
-			this.renderClients();
-		});
-		const selectedRadio = E('input', { type: 'radio', name: 'mc-capture-mode', value: 'selected' });
-		selectedRadio.checked = !st.capture_all;
-		selectedRadio.addEventListener('change', () => {
-			if (!selectedRadio.checked)
-				return;
-			st.capture_all = false;
-			st.dirty = true;
-			this.renderClients();
-		});
-
-		const rows = [];
-		if (order.length === 0) {
-			rows.push(text('p', { class: 'mc-hint' }, _('No connected clients yet.')));
-		} else {
-			order.forEach(mac => {
-				const c = byMac.get(mac);
-				const cb = E('input', { type: 'checkbox' });
-				cb.checked = st.selected.has(mac);
-				cb.disabled = st.capture_all;
-				cb.addEventListener('change', () => {
-					if (cb.checked)
-						st.selected.add(mac);
-					else
-						st.selected.delete(mac);
-					st.dirty = true;
-				});
-				const name = c && (c.hostname || c.ip) ? (c.hostname ? '%s (%s)'.format(c.hostname, c.ip || '-') : c.ip) : '';
-				const label = (name ? name + ' — ' : '') + mac + (c ? '' : ' (' + _('not connected') + ')');
-				rows.push(E('label', { class: 'mc-client-row' }, [ cb, ' ', text('span', {}, label) ]));
-			});
+		if (current && !byMac.has(current)) {
+			byMac.set(current, null);
+			order.push(current);
 		}
-
-		const saveBtn = E('button', { class: 'btn cbi-button cbi-button-action', click: ui.createHandlerFn(this, 'saveClients') }, [ _('Apply') ]);
-		const refreshBtn = E('button', { class: 'btn cbi-button cbi-button-neutral', click: () => this.refreshClients(true) }, [ _('Refresh clients') ]);
-		dom.content(this.clientsBox, [
-			E('h3', {}, [ _('Capture clients') ]),
-			text('p', { class: 'mc-hint' }, _('Choose which clients on the capture WiFi are intercepted. Unselected clients connect normally without going through the proxy.')),
-			E('div', { class: 'mc-client-modes' }, [
-				E('label', {}, [ allRadio, ' ', _('Capture all clients') ]),
-				E('label', {}, [ selectedRadio, ' ', _('Only selected clients') ])
-			]),
-			E('div', { class: 'mc-client-rows' }, rows),
-			E('div', { class: 'mc-clients-actions' }, [ saveBtn, refreshBtn ])
-		]);
+		const options = [ E('option', { value: '' }, [ _('All clients') ]) ];
+		order.forEach(mac => {
+			const c = byMac.get(mac);
+			let label;
+			if (!c)
+				label = mac + ' (' + _('not connected') + ')';
+			else if (c.hostname)
+				label = '%s (%s)'.format(c.hostname, c.ip || mac);
+			else if (c.ip)
+				label = '%s (%s)'.format(c.ip, mac);
+			else
+				label = mac;
+			const opt = E('option', { value: mac }, [ label ]);
+			if (mac === current)
+				opt.selected = true;
+			options.push(opt);
+		});
+		dom.content(this.clientSelect, options);
+		this.clientSelect.value = current;
 	},
 
-	saveClients(ev) {
-		const st = this.clientState;
-		if (!st)
-			return;
-		const btn = ev.currentTarget;
-		btn.disabled = true;
-		return callSetCaptureClients(st.capture_all, Array.from(st.selected)).then(res => {
-			if (!res || !res.ok) {
-				const msg = res && res.message ? messages.translate(res.message) : _('Request failed');
-				ui.addNotification(null, text('p', {}, msg), 'warning');
-				return;
-			}
-			st.dirty = false;
-			this.renderClients();
-			ui.addNotification(null, text('p', {}, _('Capture client selection saved')), 'info');
-		}).catch(() => ui.addNotification(null, text('p', {}, _('Request failed')), 'danger'))
-			.finally(() => { btn.disabled = false; });
-	},
-
-	refreshClients(force) {
-		if (this.clientRefreshPending)
-			return Promise.resolve();
-		if (!force && this.clientState && this.clientState.dirty)
+	refreshClients() {
+		if (this.clientRefreshPending || this.clientSaving)
 			return Promise.resolve();
 		this.clientRefreshPending = true;
 		return callWifiClients().then(data => {
@@ -280,8 +223,38 @@ return view.extend({
 				this.initClientState(data);
 			else
 				this.syncClientState(data);
-			this.renderClients();
+			this.renderClientSelect();
 		}).catch(() => {}).finally(() => { this.clientRefreshPending = false; });
+	},
+
+	changeClient(ev) {
+		const select = ev.currentTarget;
+		if (!this.clientState || this.clientSaving)
+			return;
+		const mac = select.value || '';
+		const captureAll = !mac;
+		const clients = mac ? [ mac ] : [];
+		this.clientSaving = true;
+		select.disabled = true;
+		return callSetCaptureClients(captureAll, clients).then(res => {
+			if (!res || !res.ok) {
+				const msg = res && res.message ? messages.translate(res.message) : _('Request failed');
+				ui.addNotification(null, text('p', {}, msg), 'warning');
+				select.value = this.clientValue();
+				return;
+			}
+			this.clientState.capture_all = captureAll;
+			this.clientState.selected = clients;
+			this.clientLastRefresh = Date.now();
+			this.renderClientSelect();
+			ui.addNotification(null, text('p', {}, _('Capture client selection saved')), 'info');
+		}).catch(() => {
+			select.value = this.clientValue();
+			ui.addNotification(null, text('p', {}, _('Request failed')), 'danger');
+		}).finally(() => {
+			this.clientSaving = false;
+			select.disabled = false;
+		});
 	},
 
 	update(status) {
@@ -292,16 +265,22 @@ return view.extend({
 		if (status._wifi_clients) {
 			this.initClientState(status._wifi_clients);
 			this.lastClientsCount = status.clients;
+			this.lastWifi = status.wifi;
 			this.clientLastRefresh = Date.now();
 			status._wifi_clients = null;
-			this.renderClients();
+			this.renderClientSelect();
 		} else if (this.clientState && typeof status.clients === 'number' && this.lastClientsCount !== null && status.clients !== this.lastClientsCount) {
 			// list_sta asks hostapd for station details, so only refresh when the client count changes.
 			this.lastClientsCount = status.clients;
-			this.refreshClients(true);
+			this.refreshClients();
 		}
-		if (this.clientsBox)
-			this.clientsBox.style.display = status.configured ? '' : 'none';
+		if (this.lastWifi !== status.wifi) {
+			if (status.wifi === 'on' && this.lastWifi !== undefined)
+				this.refreshClients();
+			this.lastWifi = status.wifi;
+		}
+		if (this.clientSelect)
+			this.clientSelect.style.display = status.configured ? '' : 'none';
 
 		let label = _('Stopped'), state = 'mc-off';
 		if (on) { label = _('Capturing'); state = 'mc-on'; }
@@ -371,7 +350,7 @@ return view.extend({
 		this.clearButton = E('button', { class: 'btn cbi-button cbi-button-neutral', click: ui.createHandlerFn(this, 'clear') }, [ _('Clear flows') ]);
 		this.openButton = E('button', { class: 'btn cbi-button cbi-button-neutral', click: () => this.openWindow() }, [ _('Open in new window') ]);
 		this.notes = E('div');
-		this.clientsBox = E('div', { class: 'mc-clients' });
+		this.clientSelect = E('select', { class: 'mc-client-select', title: _('Capture only the selected client; empty captures all clients'), change: ui.createHandlerFn(this, 'changeClient') }, []);
 		this.message = E('div', { class: 'cbi-section mc-empty' });
 		this.frame = E('iframe', { title: _('Captured flows'), class: 'mc-frame', style: 'display:none' });
 
@@ -381,9 +360,8 @@ return view.extend({
 				_('This project is an exploit for CVE-2026-114015, provided for education and research only. Unauthorized or malicious use is prohibited.')),
 			E('div', { class: 'mc-bar' }, [
 				this.summary, this.meta,
-				E('div', { class: 'mc-actions' }, [ this.wifiButton, this.toggleButton, this.clearButton, this.openButton ])
+				E('div', { class: 'mc-actions' }, [ this.clientSelect, this.wifiButton, this.toggleButton, this.clearButton, this.openButton ])
 			]),
-			this.clientsBox,
 			this.notes,
 			this.message,
 			this.frame

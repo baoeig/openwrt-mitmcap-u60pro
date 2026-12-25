@@ -5,7 +5,7 @@
 - **代码根目录**：`/Users/elio/tern/mitmproxy`（Git 仓库：`origin` = `baoeig/openwrt-mitmcap-u60pro` 独立仓库，`fork` = `baoeig/cve-2026-114015-openwrt-mitmcap` 保持原样，`upstream` = `sionnx/CVE-2026-114015-openwrt-mitmcap`；含 U60 Pro 适配改动）
 - **完整文档/记忆**：`memory/notion-doc.md`（本地镜像）；Notion 原文：https://app.notion.com/p/CVE-2026-114015-OpenWrt-mitmcap-4400a6c26e7580e8afb7d2ae5b44e5bb
 - **整理日期**：2026-12-24
-- **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 2.0.0-r15`（V2，含 Apple 定位改写 Reloc 与客户端选择抓包，AGPL-3.0-or-later）与 `mitmcap-runtime 13.0.0_pre20261218-r2`
+- **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 2.0.0-r16`（V2，含 Apple 定位改写 Reloc 与客户端选择抓包，AGPL-3.0-or-later）与 `mitmcap-runtime 13.0.0_pre20261218-r2`
 
 ## 设备与环境
 
@@ -18,7 +18,7 @@
 ## 当前路由器状态（2026-12-24 整理时实测）
 
 - 已安装包：
-  - `luci-app-mitmcap 2.0.0-r15`（noarch，AGPL-3.0-or-later；含 `reloc.py` Apple 定位改写、客户端选择抓包 `capture_all`/`capture_clients` + `rules` nft 热更新）
+  - `luci-app-mitmcap 2.0.0-r16`（noarch，AGPL-3.0-or-later；含 `reloc.py` Apple 定位改写、客户端选择抓包 `capture_all`/`capture_clients` + `rules` nft 热更新）
   - `mitmcap-runtime 13.0.0_pre20261218-r2`（aarch64_generic，依赖 `python3`、`libgcc1`）
 - 2026-12-25 当前运行态：WiFi Public 开启（1 个客户端，`clients` 通过 `hostapd_cli status num_sta[0]` 获取，不产生内核报错）；抓包当前停止（`enabled=0`）；`mitmcap.reloc.enabled=0`；`capture_all=1`（默认抓全部客户端）
 - 抓包服务（启动时）：`mitmcap.main.enabled=1`；`ubus call mitmcap status` → `enabled=true, running=true, capturing=true, configured=true, ssid=Public, wifi=on, clients=1, setup=ok`
@@ -86,7 +86,7 @@ cat /var/run/mitmcap/setup.state
 - 已执行卸载/重装验证：`deploy.sh remove` 清理完整（包、依赖、UCI poclab、OpenClash 黑名单、wlan0、用户/组、文件）；`install` + 重设 WiFi（Public 开放 u60_2g）+ 恢复原 CA 后状态与卸载前一致（r25，wifi=off、enabled=0、setup=ok）
 - 历史状态（r25 卸载/重装验证后）：WiFi 关闭且抓包停止；需要抓包时先开 WiFi，再点 Start capture
 - 定位改写（V2）：`mitmcap.reloc` UCI 段 + `reloc.py` addon（host 用 `pretty_host`/SNI 匹配，透明模式下 `request.host` 是目标 IP，不能用于匹配）；LuCI 菜单 EXP 114015 → Location；rpcd `set_reloc`；`reloc-status.json` 记录 rewrites/errors/last_rewrite
-- 客户端选择抓包：`mitmcap.main.capture_all`（默认 1=全部）+ `capture_clients` MAC 列表；`capture_all=0` 时仅列表内 MAC 被 nft 重定向，其余客户端正常直连；rpcd `wifi_clients`/`set_capture_clients`；UI 在 Traffic Capture 页面，支持热更新 nft 规则（不重启 mitmproxy）；`hostapd_cli list_sta` 仅页面加载/客户端数变化/手动刷新时调用（会触发 2 条驱动 invalid-rate warning，属 U60 驱动固有）
+- 客户端选择抓包：`mitmcap.main.capture_all`（默认 1=全部）+ `capture_clients` MAC 列表；`capture_all=0` 时仅列表内 MAC 被 nft 重定向，其余客户端正常直连；rpcd `wifi_clients`/`set_capture_clients`；UI 在 Traffic Capture 页面按钮行的下拉框（选项“全部客户端”+已连接客户端；空/全部=抓全部，选单个=仅抓该 MAC；选择即热更新 nft 规则，不重启 mitmproxy）；`hostapd_cli list_sta` 仅在页面加载/客户端数变化/WiFi 重新开启时调用（会触发 2 条驱动 invalid-rate warning，属 U60 驱动固有）
 
 ## 外部记录
 
