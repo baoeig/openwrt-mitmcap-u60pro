@@ -14,10 +14,15 @@ interface_ip() {
 
 append_host() { ignore_hosts="$ignore_hosts${ignore_hosts:+ }$1"; }
 
+append_client() {
+	printf '%s' "$1" | grep -Eqx '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$' || return 0
+	capture_clients="$capture_clients${capture_clients:+ }$(printf '%s' "$1" | tr 'A-F' 'a-f')"
+}
+
 start_service() {
 	local enabled ports auto_passthrough max_flows max_mem body_limit save_dir save_max
 	local reloc_enabled reloc_lat reloc_lon reloc_acc reloc_radius
-	local ignore_hosts='' proxy_ip lan_ip device
+	local ignore_hosts='' capture_all capture_clients='' proxy_ip lan_ip device
 
 	config_load mitmcap
 	config_get_bool enabled main enabled 0
@@ -48,6 +53,8 @@ start_service() {
 	config_get reloc_lon reloc longitude ''
 	config_get reloc_acc reloc accuracy 25
 	config_get reloc_radius reloc random_radius 0
+	config_get_bool capture_all main capture_all 1
+	config_list_foreach main capture_clients append_client
 	config_list_foreach main ignore_host append_host
 
 	mkdir -p "$RUN_DIR" /etc/mitmcap/ca
@@ -68,6 +75,7 @@ start_service() {
 		MITMCAP_PROXY_IP="$proxy_ip" MITMCAP_DEVICE="$device" MITMCAP_WEB_IP="$lan_ip" \
 		MITMCAP_HOSTNAME="$(uci -q get system.@system[0].hostname)" \
 		MITMCAP_PORTS="$ports" MITMCAP_IGNORE_HOSTS="$ignore_hosts" \
+		MITMCAP_CAPTURE_ALL="$capture_all" MITMCAP_CAPTURE_CLIENTS="$capture_clients" \
 		MITMCAP_AUTO_PASSTHROUGH="$auto_passthrough" \
 		MITMCAP_MAX_FLOWS="$max_flows" MITMCAP_MAX_MEM="$max_mem" MITMCAP_BODY_LIMIT="$body_limit" \
 		MITMCAP_SAVE_DIR="$save_dir" MITMCAP_SAVE_MAX="$save_max" \

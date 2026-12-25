@@ -1,0 +1,80 @@
+#!/bin/sh
+# Load or reload the mitmcap nftables table from the runtime parameters written by run.
+# Optional MITMCAP_NFT_CAPTURE_ALL / MITMCAP_NFT_CAPTURE_CLIENTS override the capture selection
+# so rpcd can apply a new client whitelist without restarting mitmproxy.
+RUN_DIR=/var/run/mitmcap
+[ -r "$RUN_DIR/rules.env" ] && . "$RUN_DIR/rules.env"
+
+device=${NFT_DEVICE:-}
+proxy_ip=${NFT_PROXY_IP:-}
+proxy_port=${NFT_PROXY_PORT:-18080}
+port_match=${NFT_PORT_MATCH:-meta l4proto tcp}
+capture_all=${MITMCAP_NFT_CAPTURE_ALL-${NFT_CAPTURE_ALL:-1}}
+clients=${MITMCAP_NFT_CAPTURE_CLIENTS-${NFT_CAPTURE_CLIENTS:-}}
+
+[ -n "$device" ] && [ -n "$proxy_ip" ] || { echo 'missing runtime parameters' >&2; exit 1; }
+
+valid_clients=''
+for mac in $clients; do
+	mac=$(printf '%s' "$mac" | tr 'A-F' 'a-f')
+	printf '%s' "$mac" | grep -Eqx '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || continue
+	case " $valid_clients " in *" $mac "*) continue ;; esac
+	valid_clients="$valid_clients${valid_clients:+ }$mac"
+done
+
+set_block=''
+filter=''
+if [ "$capture_all" = 1 ]; then
+	:
+elif [ -n "$valid_clients" ]; then
+	set_block="	set capture_clients {
+		type ether_addr
+		elements = { $valid_clients }
+	}
+"
+	filter='ether saddr != @capture_clients return comment "capture only selected clients"'
+else
+	filter='return comment "no capture clients selected"'
+fi
+
+rules_file="$RUN_DIR/rules.nft"
+umask 077
+cat > "$rules_file" <<NFT
+table inet mitmcap {
+	set bypass4 {
+		type ipv4_addr
+		flags interval
+		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+			172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 }
+	}
+${set_block}	chain guard {
+		type filter hook prerouting priority -170; policy accept;
+		iifname != "$device" return
+		ip daddr $proxy_ip tcp dport $proxy_port counter drop comment "block direct access to the proxy port"
+		$filter
+		ip daddr != @bypass4 udp dport 443 counter reject comment "make HTTP/3 fall back to TCP"
+	}
+	chain capture {
+		type nat hook prerouting priority -160; policy accept;
+		iifname != "$device" return
+		$filter
+		meta nfproto != ipv4 return
+		ip daddr @bypass4 return
+		tcp dport 53 return
+		$port_match counter redirect to :$proxy_port
+	}
+}
+NFT
+
+# Validate and replace the table in a single nft transaction when it already exists.
+if nft list table inet mitmcap >/dev/null 2>&1; then
+	{ echo 'delete table inet mitmcap'; cat "$rules_file"; } > "$rules_file.tmp"
+else
+	cp "$rules_file" "$rules_file.tmp"
+fi
+if ! nft -c -f "$rules_file.tmp" || ! nft -f "$rules_file.tmp"; then
+	rm -f "$rules_file" "$rules_file.tmp"
+	echo 'failed to load nft rules' >&2
+	exit 1
+fi
+rm -f "$rules_file" "$rules_file.tmp"

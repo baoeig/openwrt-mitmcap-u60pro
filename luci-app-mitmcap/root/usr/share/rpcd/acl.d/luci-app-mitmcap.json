@@ -2,11 +2,11 @@
 	"luci-app-mitmcap": {
 		"description": "Grant access to WiFi capture",
 		"read": {
-			"ubus": { "mitmcap": [ "status", "log" ] },
+			"ubus": { "mitmcap": [ "status", "log", "wifi_clients" ] },
 			"uci": [ "mitmcap" ]
 		},
 		"write": {
-			"ubus": { "mitmcap": [ "token", "clear", "set_enabled", "set_reloc", "set_wifi_enabled", "wifi_get", "wifi_set" ] },
+			"ubus": { "mitmcap": [ "token", "clear", "set_enabled", "set_reloc", "set_wifi_enabled", "wifi_get", "wifi_set", "set_capture_clients" ] },
 			"uci": [ "mitmcap" ]
 		}
 	}

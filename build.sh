@@ -13,7 +13,7 @@ MITM_REPO=https://github.com/mitmproxy/mitmproxy.git
 MITM_COMMIT=70c61f8cb4a237e645400471307cbd97f5af0a4a
 MITM_PR=8731
 RUNTIME_VERSION=13.0.0_pre20261218-r2
-APP_VERSION=2.0.0-r11
+APP_VERSION=2.0.0-r15
 RUST=1.98.0
 RS_VERSION=0.12.16
 RS_SHA=4781c3b282a9cd2937e87d7db25ede8f22651f1961a92ec1ecd026b4fab5eb72
@@ -113,7 +113,7 @@ pack() {
 	python3 packaging/po2lmo.py luci-app-mitmcap/po/zh_Hans/mitmcap.po "$app/usr/lib/lua/luci/i18n/mitmcap.zh-cn.lmo"
 	clean_modes "$app"
 	clean_modes build/runtime
-	chmod 755 "$app"/etc/init.d/mitmcap "$app"/etc/init.d/mitmcap-wifi "$app"/usr/libexec/rpcd/mitmcap "$app"/usr/libexec/mitmcap/{ap,run,setup}
+	chmod 755 "$app"/etc/init.d/mitmcap "$app"/etc/init.d/mitmcap-wifi "$app"/usr/libexec/rpcd/mitmcap "$app"/usr/libexec/mitmcap/{ap,rules,run,setup}
 	chmod 600 "$app"/etc/config/mitmcap
 
 	"$apk" mkpkg --xattrs=no --files build/runtime --output "dist/mitmcap-runtime-$RUNTIME_VERSION.apk" \

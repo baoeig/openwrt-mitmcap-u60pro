@@ -10,6 +10,12 @@ is_u60() {
 	[ -z "$(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-device$/\1/p')" ]
 }
 
+hapd_cli() { # hostapd control socket for the capture AP; status/list_sta read hapd memory without driver GET_STATION calls
+	[ -x /proc/1/root/lib/ld-musl-aarch64.so.1 ] && [ -f /proc/1/root/usr/sbin/hostapd_cli ] || return 1
+	/proc/1/root/lib/ld-musl-aarch64.so.1 --library-path /proc/1/root/usr/lib:/proc/1/root/lib \
+		/proc/1/root/usr/sbin/hostapd_cli -p /var/run/hostapd-mitmcap -i wlan0 "$@" 2>/dev/null
+}
+
 reply() { # success message
 	json_init
 	json_add_boolean ok "$1"
@@ -26,10 +32,18 @@ wifi_state() { # Sets wifi (on/starting/off) and clients, based on the driver's 
 		[ -f /etc/mitmcap/hostapd.conf ] || return
 		[ "$(uci -q get "wireless.$radio.disabled" || echo 0)" != 1 ] || return
 		wifi=starting
+		local hapd_status
+		hapd_status=$(hapd_cli status) || hapd_status=''
+		if printf '%s\n' "$hapd_status" | grep -q '^state=ENABLED'; then
+			wifi=on
+			clients=$(printf '%s\n' "$hapd_status" | sed -n 's/^num_sta\[0\]=\([0-9][0-9]*\)$/\1/p')
+			[ -n "$clients" ] || clients=0
+			return
+		fi
 		iw dev wlan0 info 2>/dev/null | grep -q 'type AP' || return
 		[ "$(iw dev wlan0 info 2>/dev/null | sed -n 's/^[[:space:]]*ssid //p')" = "$(uci -q get wireless.poclab.ssid)" ] || return
 		wifi=on
-		clients=$(iw dev wlan0 station dump 2>/dev/null | grep -c '^Station ')
+		clients=0
 		return
 	fi
 	[ "$(uci -q get "wireless.$radio.disabled")" != 1 ] || return
@@ -200,6 +214,76 @@ set_wifi_enabled() {
 	reply 1 ''
 }
 
+wifi_clients() {
+	wifi_state
+	json_init
+	json_add_boolean ok 1
+	capture_all=$(uci -q get mitmcap.main.capture_all || echo 1)
+	[ "$capture_all" = 0 ] || capture_all=1
+	json_add_boolean capture_all "$capture_all"
+	json_add_array capture_clients
+	for mac in $(uci -q get mitmcap.main.capture_clients 2>/dev/null); do
+		json_add_string '' "$mac"
+	done
+	json_close_array
+	json_add_array clients
+	if [ "$wifi" = on ]; then
+		for mac in $(hapd_cli list_sta); do
+			mac=$(printf '%s' "$mac" | tr 'A-F' 'a-f')
+			printf '%s' "$mac" | grep -Eqx '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || continue
+			ip=''
+			hostname=''
+			if [ -r /tmp/dhcp.leases ]; then
+				while read -r _exp _mac _ip _host _rest; do
+					[ "$_mac" = "$mac" ] || continue
+					ip=$_ip
+					[ "$_host" = '*' ] || hostname=$_host
+					break
+				done < /tmp/dhcp.leases
+			fi
+			json_add_object ''
+			json_add_string mac "$mac"
+			json_add_string ip "$ip"
+			json_add_string hostname "$hostname"
+			json_close_object
+		done
+	fi
+	json_close_array
+	json_dump
+}
+
+set_capture_clients() {
+	json_load "$1"
+	json_get_var capture_all capture_all
+	[ "$capture_all" = 1 ] || capture_all=0
+	raw_clients=''
+	json_get_values raw_clients clients 2>/dev/null || raw_clients=''
+	capture_clients=''
+	for mac in $raw_clients; do
+		mac=$(printf '%s' "$mac" | tr 'A-F' 'a-f')
+		printf '%s' "$mac" | grep -Eqx '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || { reply 0 'Invalid client MAC address'; return; }
+		case " $capture_clients " in *" $mac "*) continue ;; esac
+		capture_clients="$capture_clients${capture_clients:+ }$mac"
+	done
+	if [ "$capture_all" = 0 ] && [ -z "$capture_clients" ]; then
+		reply 0 'Select at least one client to capture'
+		return
+	fi
+	uci set mitmcap.main.capture_all="$capture_all"
+	uci -q delete mitmcap.main.capture_clients || :
+	for mac in $capture_clients; do
+		uci add_list mitmcap.main.capture_clients="$mac"
+	done
+	uci commit mitmcap
+	if nft list table inet mitmcap >/dev/null 2>&1 && [ -r "$RUN_DIR/rules.env" ]; then
+		if ! MITMCAP_NFT_CAPTURE_ALL="$capture_all" MITMCAP_NFT_CAPTURE_CLIENTS="$capture_clients" /usr/libexec/mitmcap/rules 2>/dev/null; then
+			reply 0 'Failed to apply capture rules'
+			return
+		fi
+	fi
+	reply 1 ''
+}
+
 clear_flows() {
 	pid=$(cat "$RUN_DIR/pid" 2>/dev/null)
 	if [ -n "$pid" ] && kill -USR1 "$pid" 2>/dev/null; then reply 1 ''; else reply 0 'Capture service is not running'; fi
@@ -213,14 +297,16 @@ text() { # field content
 
 	case "$1" in
 	list)
-		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"set_reloc":{"enabled":true,"latitude":"","longitude":"","accuracy":25,"random_radius":0},"set_wifi_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
+		echo '{"status":{},"wifi_get":{},"wifi_clients":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"set_reloc":{"enabled":true,"latitude":"","longitude":"","accuracy":25,"random_radius":0},"set_wifi_enabled":{"enabled":true},"set_capture_clients":{"capture_all":true,"clients":[]},"wifi_set":{"ssid":"","key":"","radio":""}}'
 		;;
 	call)
 		read -r input
 		case "$2" in
 			status) status ;;
 			wifi_get) wifi_get ;;
+			wifi_clients) wifi_clients ;;
 			wifi_set) wifi_set "$input" ;;
+			set_capture_clients) set_capture_clients "$input" ;;
 			set_enabled) set_enabled "$input" ;;
 			set_reloc) set_reloc "$input" ;;
 			set_wifi_enabled) set_wifi_enabled "$input" ;;

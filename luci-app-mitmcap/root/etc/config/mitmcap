@@ -7,6 +7,7 @@ config mitmcap 'main'
 	option body_limit '1'
 	option save_dir ''
 	option save_max '1024'
+	option capture_all '1'
 
 config reloc 'reloc'
 	option enabled '0'

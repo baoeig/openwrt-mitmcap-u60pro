@@ -452,3 +452,39 @@ msgstr "仅修改 Apple 的 Wi-Fi / 基站网络定位，不会修改 GPS 硬件
 
 msgid "Turning location off clears the coordinates, disables rewriting and restores real location."
 msgstr "关闭定位会自动清除坐标、停用改写并恢复真实定位。"
+
+msgid "Capture clients"
+msgstr "抓包客户端"
+
+msgid "Choose which clients on the capture WiFi are intercepted. Unselected clients connect normally without going through the proxy."
+msgstr "选择抓包 WiFi 上需要拦截的客户端；未选中的客户端正常上网，不经过代理。"
+
+msgid "Capture all clients"
+msgstr "抓包全部客户端"
+
+msgid "Only selected clients"
+msgstr "仅抓包所选客户端"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Refresh clients"
+msgstr "刷新客户端"
+
+msgid "not connected"
+msgstr "未连接"
+
+msgid "No connected clients yet."
+msgstr "暂无已连接客户端。"
+
+msgid "Capture client selection saved"
+msgstr "抓包客户端选择已保存"
+
+msgid "Invalid client MAC address"
+msgstr "无效的客户端 MAC 地址"
+
+msgid "Select at least one client to capture"
+msgstr "请至少选择一个要抓包的客户端"
+
+msgid "Failed to apply capture rules"
+msgstr "应用抓包规则失败"
