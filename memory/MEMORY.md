@@ -21,12 +21,12 @@
   - `luci-app-mitmcap 2.0.0-r11`（noarch，AGPL-3.0-or-later；新增 Apple `/clls/wloc` 定位改写，移植自 Reloc2）
   - `mitmcap-runtime 13.0.0_pre20261218-r2`（aarch64_generic，依赖 `python3`、`libgcc1`）
 - 2026-12-25 当前运行态：WiFi Public 开启，抓包 running/capturing=true（1 个客户端）；`mitmcap.reloc.enabled=1`，目标 `36.313778, -115.261745`，accuracy 25，radius 0（修复 host 判断后已部署 2.0.0-r11；真实改写待 iPhone 刷新定位触发）
-- 抓包服务：`mitmcap.main.enabled=0`（已停止）；`ubus call mitmcap status` → `enabled=false, running=false, capturing=false, configured=true, ssid=Public, wifi=off, clients=0, setup=ok`
-- 抓包 WiFi：当前 SSID **Public**，无密码开放网络；`wireless.poclab.encryption='none'`；`wireless.poclab.disabled='1'`；2.4 GHz 信道 6，接口 `wlan0`，`ap_isolate=1`
-- 无线接口：`wlan0` 为 managed/DOWN（抓包 AP 关闭）；`wlan2` 为原固件 5 GHz 热点 `ylm`
-- 服务：`mitmcap-wifi` inactive；`mitmcap` active with no instances；`S99mitmcap`、`S99mitmcap-wifi` 等已 enable
-- 端口：当前无 `18080` / `8081` 监听
-- nft：当前无 `table inet mitmcap`（抓包停止时会清理；启动后为 `guard priority -170` + `capture nat priority -160`）
+- 抓包服务：`mitmcap.main.enabled=1`；`ubus call mitmcap status` → `enabled=true, running=true, capturing=true, configured=true, ssid=Public, wifi=on, clients=1, setup=ok`
+- 抓包 WiFi：当前 SSID **Public**，无密码开放网络；`wireless.poclab.encryption='none'`；`wireless.poclab.disabled` 未设置（开启）；2.4 GHz 信道 6，接口 `wlan0`，`ap_isolate=1`
+- 无线接口：`wlan0` 为 AP `Public`（master `br-poclab`）；`wlan2` 为原固件 5 GHz 热点 `ylm`
+- 服务：`mitmcap-wifi` running；`mitmcap` running；`S99mitmcap`、`S99mitmcap-wifi` 等已 enable
+- 端口：监听 `192.168.50.1:18080`（mitmproxy）与 `192.168.0.1:8081`（mitmweb）
+- nft：存在 `table inet mitmcap`（`guard priority -170` + `capture nat priority -160`；抓包停止时会清理）
 - OpenClash：`openclash.config.lan_ac_mode=0`；`lan_ac_black_ips` 包含 `192.168.50.0/24`
 - 注意：SSID 曾从教程示例 `PoC-Lab` 改过 `aaa`，后又改为 `Public`；当前以 `Public` 为准
 - Notion 附件：最新 r25：`luci-app-mitmcap-1.0.0-r25.apk.zip`、`mitmcap-patched-src-r25.zip`、`mitmcap-runtime-13.0.0_pre20261218-r2.apk.zip`；历史 r24/r20 附件在文档第 7.2/7.3 节（已用 Notion MCP 同步 r25 文档）
