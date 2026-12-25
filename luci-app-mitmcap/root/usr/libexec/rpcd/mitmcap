@@ -83,6 +83,11 @@ status() {
 	json_add_string setup "$(cat "$RUN_DIR/setup.state" 2>/dev/null)"
 	json_add_string stats "$(cat "$RUN_DIR/status.json" 2>/dev/null)"
 	json_add_string reloc "$(cat "$RUN_DIR/reloc-status.json" 2>/dev/null)"
+	json_add_array auto_passthrough
+	for host in $(cat /etc/mitmcap/auto-passthrough/hosts 2>/dev/null); do
+		json_add_string '' "$host"
+	done
+	json_close_array
 	json_dump
 }
 

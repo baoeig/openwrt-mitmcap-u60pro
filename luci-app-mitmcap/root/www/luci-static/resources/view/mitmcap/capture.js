@@ -37,9 +37,9 @@ const CSS = `
 .mc-on .mc-dot { color:#2a9d5c } .mc-wait .mc-dot { color:#d9822b } .mc-off .mc-dot { color:#888 }
 .mc-meta { display:flex; flex-wrap:wrap; gap:0 1rem }
 .mc-actions { display:flex; gap:.5rem; margin-left:auto }
-.mc-pass { margin:-.75rem 0 0; padding-bottom:.75rem; font-size:.8125rem; color:var(--muted-text, #888) }
-.mc-pass summary { cursor:pointer }
-.mc-pass ul { margin:.5rem 0 0; padding-left:1.25rem; max-height:10rem; overflow:auto }
+.mc-pass { margin:0 0 1rem; padding:.5rem .75rem; border:1px solid rgba(128,128,128,.3); border-radius:6px; font-size:.8125rem }
+.mc-pass-title { font-weight:bold; margin:0 0 .35rem }
+.mc-pass-list { margin:0; padding-left:1.25rem; max-height:10rem; overflow:auto; columns:2 }
 .mc-frame { display:block; box-sizing:border-box; width:100%; border:1px solid rgba(128,128,128,.3); border-radius:6px; background:#fff }
 .mc-empty { padding:4rem 1.25rem; text-align:center }
 .mc-empty p { margin:0 0 1rem; padding:0 }
@@ -310,13 +310,16 @@ return view.extend({
 		this.wifiButton.style.display = status.configured ? '' : 'none';
 		this.clearButton.disabled = this.openButton.disabled = !on;
 
+		const passHosts = Array.isArray(status.auto_passthrough)
+			? status.auto_passthrough
+			: (stats.passthrough || []).map(p => p.client && p.client !== '*' ? '%s (%s)'.format(p.host, p.client) : p.host);
 		const notes = [];
-		if (on && stats.passthrough?.length)
-			notes.push(E('details', { class: 'mc-pass' }, [
-				text('summary', {}, _('Auto-passed through after certificate failure: %d').format(stats.passthrough.length)),
-				E('ul', {}, stats.passthrough.map(p => text('li', {}, p.client && p.client !== '*' ? '%s (%s)'.format(p.host, p.client) : p.host)))
+		if (passHosts.length)
+			notes.push(E('div', { class: 'mc-pass' }, [
+				text('div', { class: 'mc-pass-title' }, _('Auto-passed through after certificate failure: %d').format(passHosts.length)),
+				E('ul', { class: 'mc-pass-list' }, passHosts.map(h => text('li', {}, h)))
 			]));
-		const signature = JSON.stringify([ on, stats.passthrough?.map(p => [ p.client, p.host ]) ]);
+		const signature = JSON.stringify(passHosts);
 		if (signature !== this.noteSignature) {
 			this.noteSignature = signature;
 			dom.content(this.notes, notes);
