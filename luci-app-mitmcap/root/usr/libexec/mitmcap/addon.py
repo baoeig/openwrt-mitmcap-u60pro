@@ -6,8 +6,6 @@ import logging
 import os
 import signal
 import sys
-import time
-from collections import deque
 from pathlib import Path
 
 from mitmproxy import ctx, flow, http, tcp, udp
@@ -21,9 +19,6 @@ log = logging.getLogger("mitmcap")
 MB = 1024 * 1024
 STREAM_LIMIT = 2 * MB  # Maximum amount of message data kept per WebSocket/TCP/UDP connection
 FLOW_OVERHEAD = 8 * 1024  # Rough per-flow overhead excluding the body
-FAIL_WINDOW = 60
-FAIL_COUNT = 2
-PASS_SECONDS = 600
 
 
 def env_int(name: str, default: int, minimum: int) -> int:
@@ -94,44 +89,75 @@ class Retention:
 
 
 class Passthrough:
-    """If a device trusts the certificate but handshakes for a domain keep failing, the app pins its certificate; temporarily pass that combination through."""
+    """Persistently pass through a host after its first TLS failure (certificate pinning or upstream TLS verification)."""
 
     def __init__(self) -> None:
-        self.enabled = os.environ.get("MITMCAP_AUTO_PASSTHROUGH", "0") == "1"
+        self.enabled = os.environ.get("MITMCAP_AUTO_PASSTHROUGH", "1") == "1"
+        self.file = Path(os.environ.get("MITMCAP_PASSTHROUGH_FILE", "/etc/mitmcap/auto-passthrough/hosts"))
         self.trusted: set[str] = set()
-        self.failures: dict[tuple[str, str], deque[float]] = {}
-        self.allowed: dict[tuple[str, str], float] = {}
+        self.hosts: set[str] = self.load()
 
     @staticmethod
-    def key(context, sni: str | None) -> tuple[str, str]:
-        address = context.server.address
-        return context.client.peername[0], sni or (address[0] if address else "?")
+    def normalize_host(host: str | None, address=None) -> str:
+        value = (host or (address[0] if address else "") or "").strip().lower()
+        if value.startswith("[") and "]" in value:
+            value = value[:value.index("]") + 1]
+        elif value.count(":") == 1:
+            name, port = value.rsplit(":", 1)
+            if port.isdigit():
+                value = name
+        value = value.rstrip(".")
+        return value or "?"
+
+    def load(self) -> set[str]:
+        try:
+            lines = self.file.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return set()
+        return {h for line in lines if (h := self.normalize_host(line)) != "?"}
+
+    def save(self, host: str) -> None:
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            with self.file.open("a", encoding="utf-8") as f:
+                f.write(host + "\n")
+        except OSError as e:
+            log.warning(f"Failed to save auto-passthrough host {host}: {e}")
+
+    def add(self, host: str, detail: str) -> None:
+        if not self.enabled or host == "?" or host in self.hosts:
+            return
+        self.hosts.add(host)
+        log.warning(f"Auto passthrough {host}: {detail}")
+        self.save(host)
 
     def client_hello(self, data) -> None:
-        if self.allowed.get(self.key(data.context, data.client_hello.sni), 0) > time.time():
+        if not self.enabled:
+            return
+        host = self.normalize_host(data.client_hello.sni, data.context.server.address)
+        if host in self.hosts:
             data.ignore_connection = True
 
     def established(self, data) -> None:
-        key = self.key(data.context, data.conn.sni)
-        self.trusted.add(key[0])
-        self.failures.pop(key, None)
+        self.trusted.add(data.context.client.peername[0])
 
-    def failed(self, data) -> None:
-        key = self.key(data.context, data.conn.sni)
-        now = time.time()
-        if not self.enabled or key[0] not in self.trusted:
+    def failed_client(self, data) -> None:
+        client = data.context.client.peername[0]
+        if client not in self.trusted:
             return
-        recent = self.failures.setdefault(key, deque(maxlen=FAIL_COUNT))
-        recent.append(now)
-        if len(recent) == FAIL_COUNT and now - recent[0] <= FAIL_WINDOW:
-            self.allowed[key] = now + PASS_SECONDS
-            del self.failures[key]
-            log.info(f"{key[0]} rejected the certificate for {key[1]}, passing it through for 10 minutes")
+        sni = getattr(data.conn, "sni", None) or getattr(data.context.client, "sni", None)
+        host = self.normalize_host(sni, data.context.server.address)
+        self.add(host, f"client {client} rejected the certificate")
 
-    def expire(self) -> None:
-        now = time.time()
-        self.allowed = {k: t for k, t in self.allowed.items() if t > now}
-        self.failures = {k: q for k, q in self.failures.items() if now - q[-1] <= FAIL_WINDOW}
+    def failed_server(self, data) -> None:
+        sni = (
+            getattr(data.context.server, "sni", None)
+            or getattr(data.conn, "sni", None)
+            or getattr(data.context.client, "sni", None)
+        )
+        host = self.normalize_host(sni, data.context.server.address)
+        client = data.context.client.peername[0]
+        self.add(host, f"upstream TLS handshake failed for client {client}")
 
 
 class MitmCap:
@@ -165,7 +191,6 @@ class MitmCap:
             await asyncio.sleep(2)
             try:
                 self.retention.enforce()
-                self.passthrough.expire()
                 self.write_status()
                 if tick % 30 == 0:
                     self.prune_saved()
@@ -195,9 +220,9 @@ class MitmCap:
             "rss": rss,
             "saving": bool(ctx.options.save_stream_file),
             "passthrough": [
-                {"client": c, "host": h, "until": int(t)}
-                for (c, h), t in sorted(self.passthrough.allowed.items())
-            ],
+                {"client": "*", "host": h}
+                for h in sorted(self.passthrough.hosts)
+            ] if self.passthrough.enabled else [],
         }
         tmp = self.status_file.with_suffix(".tmp")
         tmp.write_text(json.dumps(data))
@@ -219,7 +244,10 @@ class MitmCap:
         self.passthrough.established(data)
 
     def tls_failed_client(self, data) -> None:
-        self.passthrough.failed(data)
+        self.passthrough.failed_client(data)
+
+    def tls_failed_server(self, data) -> None:
+        self.passthrough.failed_server(data)
 
 
 addons = [MitmCap(), Reloc.from_env()]

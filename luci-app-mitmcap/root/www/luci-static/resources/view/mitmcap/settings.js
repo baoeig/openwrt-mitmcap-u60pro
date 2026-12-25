@@ -224,8 +224,8 @@ return view.extend({
 		o.datatype = 'hostname';
 		o.placeholder = 'example.com';
 
-		o = s.option(form.Flag, 'auto_passthrough', _('Pass through pinned apps'), _('If a device trusts the certificate but a host keeps rejecting it, pass that host through for 10 minutes so the app keeps working.'));
-		o.default = '0';
+		o = s.option(form.Flag, 'auto_passthrough', _('Auto-pass-through failed hosts'), _('After a host fails TLS once (client rejects the certificate or upstream verification fails), pass it through undecrypted and remember it in /etc/mitmcap/auto-passthrough/hosts until the file is cleared.'));
+		o.default = '1';
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'max_flows', _('Maximum flows'), _('The oldest flows are removed beyond this limit, except marked ones.'));

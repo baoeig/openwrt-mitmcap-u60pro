@@ -46,7 +46,13 @@ until ip -4 addr show dev "$MITMCAP_DEVICE" 2>/dev/null | grep -qF "inet $MITMCA
 	sleep 1 & wait $!
 done
 
+# Addon persists auto-passthrough hosts here; create it with owner mitmcap before privileges are dropped.
+PASSTHROUGH_DIR=/etc/mitmcap/auto-passthrough
+mkdir -p "$PASSTHROUGH_DIR"
+chown mitmcap:mitmcap "$PASSTHROUGH_DIR" 2>/dev/null || :
+chmod 700 "$PASSTHROUGH_DIR"
 export MITMCAP_PROXY_PORT=$PROXY_PORT MITMCAP_WEB_PORT=$WEB_PORT MITMCAP_RUN_DIR=$RUN_DIR
+export MITMCAP_PASSTHROUGH_FILE="$PASSTHROUGH_DIR/hosts"
 /usr/bin/python3 -s -E -u /usr/libexec/mitmcap/launcher.py &
 child=$!
 echo "$child" > "$RUN_DIR/pid"

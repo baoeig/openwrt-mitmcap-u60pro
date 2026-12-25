@@ -1,7 +1,7 @@
 config mitmcap 'main'
 	option enabled '1'
 	option ports ''
-	option auto_passthrough '0'
+	option auto_passthrough '1'
 	option max_flows '2000'
 	option max_mem '64'
 	option body_limit '1'

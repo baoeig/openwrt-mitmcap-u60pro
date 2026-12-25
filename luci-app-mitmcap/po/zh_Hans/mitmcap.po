@@ -494,3 +494,12 @@ msgstr "全部客户端"
 
 msgid "Capture only the selected client; empty captures all clients"
 msgstr "只抓包所选客户端；不选择则抓包全部客户端"
+
+msgid "Auto-pass-through failed hosts"
+msgstr "自动透传失败的域名"
+
+msgid "After a host fails TLS once (client rejects the certificate or upstream verification fails), pass it through undecrypted and remember it in /etc/mitmcap/auto-passthrough/hosts until the file is cleared."
+msgstr "某个域名首次 TLS 握手失败（客户端拒绝证书或上游校验失败）后，自动改为原样透传（不解密）并写入 /etc/mitmcap/auto-passthrough/hosts；文件清除前一直生效。"
+
+msgid "Auto-passed through after certificate failure: %d"
+msgstr "因证书失败自动透传的域名：%d 个"

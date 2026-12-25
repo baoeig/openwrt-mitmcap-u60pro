@@ -42,7 +42,7 @@ start_service() {
 	[ -n "$lan_ip" ] || return 1
 
 	config_get ports main ports ''
-	config_get_bool auto_passthrough main auto_passthrough 0
+	config_get_bool auto_passthrough main auto_passthrough 1
 	config_get max_flows main max_flows 2000
 	config_get max_mem main max_mem 64
 	config_get body_limit main body_limit 1

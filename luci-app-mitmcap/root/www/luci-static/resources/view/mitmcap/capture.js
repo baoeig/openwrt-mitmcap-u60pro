@@ -313,8 +313,8 @@ return view.extend({
 		const notes = [];
 		if (on && stats.passthrough?.length)
 			notes.push(E('details', { class: 'mc-pass' }, [
-				text('summary', {}, _('Passed through undecrypted because of certificate pinning: %d').format(stats.passthrough.length)),
-				E('ul', {}, stats.passthrough.map(p => text('li', {}, '%s (%s)'.format(p.host, p.client))))
+				text('summary', {}, _('Auto-passed through after certificate failure: %d').format(stats.passthrough.length)),
+				E('ul', {}, stats.passthrough.map(p => text('li', {}, p.client && p.client !== '*' ? '%s (%s)'.format(p.host, p.client) : p.host)))
 			]));
 		const signature = JSON.stringify([ on, stats.passthrough?.map(p => [ p.client, p.host ]) ]);
 		if (signature !== this.noteSignature) {
