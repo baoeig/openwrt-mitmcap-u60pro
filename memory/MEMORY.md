@@ -5,7 +5,7 @@
 - **代码根目录**：`/Users/elio/tern/mitmproxy`（Git 仓库：`origin` = `baoeig/openwrt-mitmcap-u60pro` 独立仓库，`fork` = `baoeig/cve-2026-114015-openwrt-mitmcap` 保持原样，`upstream` = `sionnx/CVE-2026-114015-openwrt-mitmcap`；含 U60 Pro 适配改动）
 - **完整文档/记忆**：`memory/notion-doc.md`（本地镜像）；Notion 原文：https://app.notion.com/p/CVE-2026-114015-OpenWrt-mitmcap-4400a6c26e7580e8afb7d2ae5b44e5bb
 - **整理日期**：2026-12-24
-- **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 1.0.0-r25` 与 `mitmcap-runtime 13.0.0_pre20261218-r2`
+- **状态**：已适配 ZTE U60 Pro（OpenWrt 25.12.6，aarch64_generic），已部署 `luci-app-mitmcap 2.0.0-r11`（V2，含 Apple 定位改写 Reloc，AGPL-3.0-or-later）与 `mitmcap-runtime 13.0.0_pre20261218-r2`
 
 ## 设备与环境
 
@@ -18,8 +18,9 @@
 ## 当前路由器状态（2026-12-24 整理时实测）
 
 - 已安装包：
-  - `luci-app-mitmcap 1.0.0-r25`（noarch）
+  - `luci-app-mitmcap 2.0.0-r11`（noarch，AGPL-3.0-or-later；新增 Apple `/clls/wloc` 定位改写，移植自 Reloc2）
   - `mitmcap-runtime 13.0.0_pre20261218-r2`（aarch64_generic，依赖 `python3`、`libgcc1`）
+- 2026-12-25 当前运行态：WiFi Public 开启，抓包 running/capturing=true（1 个客户端）；`mitmcap.reloc.enabled=1`，目标 `36.313778, -115.261745`，accuracy 25，radius 0（修复 host 判断后已部署 2.0.0-r11；真实改写待 iPhone 刷新定位触发）
 - 抓包服务：`mitmcap.main.enabled=0`（已停止）；`ubus call mitmcap status` → `enabled=false, running=false, capturing=false, configured=true, ssid=Public, wifi=off, clients=0, setup=ok`
 - 抓包 WiFi：当前 SSID **Public**，无密码开放网络；`wireless.poclab.encryption='none'`；`wireless.poclab.disabled='1'`；2.4 GHz 信道 6，接口 `wlan0`，`ap_isolate=1`
 - 无线接口：`wlan0` 为 managed/DOWN（抓包 AP 关闭）；`wlan2` 为原固件 5 GHz 热点 `ylm`
@@ -83,7 +84,8 @@ cat /var/run/mitmcap/setup.state
 - HTTPS 解密需客户端信任 CA；`launcher.py` 强制启用 boringfail=true（上游 PR #8731）
 - 已执行路由器重启验证：约 65 秒恢复，r25 保持安装，WiFi 保持 off（disabled=1），br-poclab 与 OpenClash 配置正常（/var/run/mitmcap/setup.state 为 tmpfs，重启后 status.setup 为空）
 - 已执行卸载/重装验证：`deploy.sh remove` 清理完整（包、依赖、UCI poclab、OpenClash 黑名单、wlan0、用户/组、文件）；`install` + 重设 WiFi（Public 开放 u60_2g）+ 恢复原 CA 后状态与卸载前一致（r25，wifi=off、enabled=0、setup=ok）
-- 当前 WiFi 关闭且抓包停止；需要抓包时先开 WiFi，再点 Start capture
+- 历史状态（r25 卸载/重装验证后）：WiFi 关闭且抓包停止；需要抓包时先开 WiFi，再点 Start capture
+- 定位改写（V2）：`mitmcap.reloc` UCI 段 + `reloc.py` addon（host 用 `pretty_host`/SNI 匹配，透明模式下 `request.host` 是目标 IP，不能用于匹配）；LuCI 菜单 EXP 114015 → Location；rpcd `set_reloc`；`reloc-status.json` 记录 rewrites/errors/last_rewrite
 
 ## 外部记录
 

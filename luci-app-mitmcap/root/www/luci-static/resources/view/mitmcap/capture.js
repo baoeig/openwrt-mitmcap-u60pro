@@ -16,6 +16,10 @@ function parseStats(status) {
 	try { return JSON.parse(status.stats) || {}; } catch (e) { return {}; }
 }
 
+function parseReloc(status) {
+	try { return JSON.parse(status.reloc) || {}; } catch (e) { return {}; }
+}
+
 // Pass an array rather than a string: LuCI treats text inside an array as plain text, so captured domains are not interpreted as HTML.
 function text(tag, attrs, value) {
 	return E(tag, attrs, [ String(value) ]);
@@ -136,11 +140,14 @@ return view.extend({
 		if (status.configured)
 			meta.push(_('WiFi: %s').format(status.ssid),
 				status.wifi === 'on' ? _('Connected devices: %d').format(status.clients) : messages.wifiState(status).label);
+		const reloc = parseReloc(status);
 		if (on && stats.flows != null) {
 			meta.push(_('%d flows').format(stats.flows), _('Memory: %d MB').format(Math.round(stats.rss / 1048576)));
 			if (stats.saving)
 				meta.push(_('Saving to file'));
 		}
+		if (on && reloc.enabled)
+			meta.push(_('Location rewrite: %d').format(reloc.rewrites || 0));
 		dom.content(this.summary, [ E('span', { class: 'mc-dot' }), text('span', {}, label) ]);
 		this.summary.className = 'mc-state ' + state;
 		dom.content(this.meta, meta.map(item => text('span', {}, item)));

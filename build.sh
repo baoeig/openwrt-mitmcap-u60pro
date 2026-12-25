@@ -13,7 +13,7 @@ MITM_REPO=https://github.com/mitmproxy/mitmproxy.git
 MITM_COMMIT=70c61f8cb4a237e645400471307cbd97f5af0a4a
 MITM_PR=8731
 RUNTIME_VERSION=13.0.0_pre20261218-r2
-APP_VERSION=1.0.0-r25
+APP_VERSION=2.0.0-r11
 RUST=1.98.0
 RS_VERSION=0.12.16
 RS_SHA=4781c3b282a9cd2937e87d7db25ede8f22651f1961a92ec1ecd026b4fab5eb72
@@ -122,7 +122,7 @@ pack() {
 		--info url:https://mitmproxy.org/ --info maintainer:local --info 'depends:python3 libgcc1'
 	"$apk" mkpkg --xattrs=no --files "$app" --output "dist/luci-app-mitmcap-$APP_VERSION.apk" \
 		--info name:luci-app-mitmcap --info "version:$APP_VERSION" --info arch:noarch \
-		--info 'description:Capture traffic of a dedicated WiFi with mitmproxy' --info license:MIT --info origin:mitmcap \
+		--info "description:Capture traffic of a dedicated WiFi with mitmproxy and Apple location rewriting" --info license:AGPL-3.0-or-later --info origin:mitmcap \
 		--info url:https://mitmproxy.org/ --info maintainer:local \
 		--info 'depends:mitmcap-runtime luci-base firewall4' \
 		--script "post-install:$scripts/post-install" --script "post-upgrade:$scripts/post-upgrade" \

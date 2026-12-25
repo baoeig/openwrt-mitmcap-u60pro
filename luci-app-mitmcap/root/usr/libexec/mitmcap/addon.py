@@ -5,12 +5,16 @@ import json
 import logging
 import os
 import signal
+import sys
 import time
 from collections import deque
 from pathlib import Path
 
 from mitmproxy import ctx, flow, http, tcp, udp
 from mitmproxy.addons.view import View
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from reloc import Reloc
 
 log = logging.getLogger("mitmcap")
 
@@ -218,4 +222,4 @@ class MitmCap:
         self.passthrough.failed(data)
 
 
-addons = [MitmCap()]
+addons = [MitmCap(), Reloc.from_env()]

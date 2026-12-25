@@ -8,6 +8,13 @@ The repository provides source code only. You need to provide your OpenWrt route
 
 Preview: <https://x.com/sionbuilds/status/2135671230963515846>
 
+## V2 location rewriting
+
+- After joining the capture WiFi, `/clls/wloc` responses for the five Apple location hosts are rewritten to the configured coordinates and accuracy.
+- LuCI "EXP 114015 -> Location" provides Google Maps tile selection, place search and address display.
+- The top-right toggle saves/enables the selected location; disabling clears and disables it.
+- Response rewriting logic is ported from [Reukix/Reloc2](https://github.com/Reukix/Reloc2) (AGPL-3.0); distribution must comply with AGPL-3.0.
+
 ## One-click install (U60 Pro)
 
 Builds locally on macOS (or reuses existing `dist/` packages), installs over SSH, and creates the capture WiFi:

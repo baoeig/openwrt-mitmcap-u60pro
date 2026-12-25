@@ -8,6 +8,13 @@
 
 预览：<https://x.com/sionbuilds/status/2135671230963515846>
 
+## V2 定位改写
+
+- 连接抓包 WiFi 后，对 5 个 Apple 定位域名的 `/clls/wloc` 响应改写坐标和精度。
+- LuCI「EXP 114015 → 定位」支持 Google Maps 瓦片选点、地点搜索、地址显示。
+- 右上角开关：开启后保存并启用定位，关闭后自动清除坐标并停用。
+- 响应改写逻辑移植自 [Reukix/Reloc2](https://github.com/Reukix/Reloc2)（AGPL-3.0）；本项目分发需遵守 AGPL-3.0。
+
 ## 一键安装（U60 Pro）
 
 在 macOS 上本地构建（或复用 `dist/` 中已有的安装包），通过 SSH 安装到路由器并创建抓包 WiFi：

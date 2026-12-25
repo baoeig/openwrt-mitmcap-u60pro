@@ -249,6 +249,58 @@ return view.extend({
 		o.default = '1024';
 		o.depends({ save_dir: '', '!reverse': true });
 
+		const r = m.section(form.NamedSection, 'reloc', 'reloc', _('Apple location rewriting (Reloc)'),
+			_('Automatically rewrite Apple network location after devices join the capture WiFi. Only the five Apple location hosts are handled; make sure port 443 is captured and these hosts are not ignored. No proxy or certificate setup is required on the iPhone.'));
+
+		const coord = (raw, min, max) => {
+			raw = String(raw ?? '').trim();
+			if (!raw)
+				return false;
+			const n = Number(raw);
+			return Number.isFinite(n) && n >= min && n <= max;
+		};
+
+		o = r.option(form.Flag, 'enabled', _('Enable location rewriting'),
+			_('When enabled, iPhone location requests on the capture WiFi return the coordinates below. Clear the coordinates to restore real location.'));
+		o.rmempty = false;
+		o.validate = function(section_id, value) {
+			if (String(value) !== '1')
+				return true;
+			const lat = this.section.formvalue(section_id, 'latitude');
+			const lon = this.section.formvalue(section_id, 'longitude');
+			return (coord(lat, -90, 90) && coord(lon, -180, 180)) || _('Set valid latitude and longitude before enabling');
+		};
+
+		o = r.option(form.Value, 'latitude', _('Latitude'),
+			_('Range -90 to 90, for example 22.544577. Leave empty to keep the real location.'));
+		o.placeholder = '22.544577';
+		o.validate = function(section_id, value) {
+			const enabled = String(this.section.formvalue(section_id, 'enabled')) === '1';
+			if (!String(value ?? '').trim())
+				return enabled ? _('Latitude is required when location rewriting is enabled') : true;
+			return coord(value, -90, 90) || _('Enter latitude between -90 and 90');
+		};
+
+		o = r.option(form.Value, 'longitude', _('Longitude'),
+			_('Range -180 to 180, for example 113.94114. Leave empty to keep the real location.'));
+		o.placeholder = '113.94114';
+		o.validate = function(section_id, value) {
+			const enabled = String(this.section.formvalue(section_id, 'enabled')) === '1';
+			if (!String(value ?? '').trim())
+				return enabled ? _('Longitude is required when location rewriting is enabled') : true;
+			return coord(value, -180, 180) || _('Enter longitude between -180 and 180');
+		};
+
+		o = r.option(form.Value, 'accuracy', _('Accuracy (meters)'),
+			_('Accuracy written to location responses, default 25 m.'));
+		o.datatype = 'range(1,100000)';
+		o.default = '25';
+
+		o = r.option(form.Value, 'random_radius', _('Offset radius (meters)'),
+			_('0 disables offsetting; when greater than 0 each response is randomly offset within this radius.'));
+		o.datatype = 'range(0,100000)';
+		o.default = '0';
+
 		return m.render().then(node => E('div', { class: 'cbi-map' }, [
 			E('style', {}, [ CSS ]),
 			this.renderWifi(wifi, status),

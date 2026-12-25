@@ -308,3 +308,147 @@ msgstr "未找到无线接口：%s"
 
 msgid "The 2.4 GHz radio is enabled in the U60 WiFi settings; turn it off first"
 msgstr "U60 WiFi 设置中已开启 2.4 GHz 频段，请先关闭"
+
+msgid "Apple location rewriting (Reloc)"
+msgstr "Apple 定位改写（Reloc）"
+
+msgid "Automatically rewrite Apple network location after devices join the capture WiFi. Only the five Apple location hosts are handled; make sure port 443 is captured and these hosts are not ignored. No proxy or certificate setup is required on the iPhone."
+msgstr "连接采集 WiFi 后自动改写 Apple 网络定位。只处理 5 个 Apple 定位域名；请确保抓取端口包含 443 且未忽略这些域名。无需在 iPhone 上设置代理或安装证书。"
+
+msgid "Enable location rewriting"
+msgstr "启用定位改写"
+
+msgid "When enabled, iPhone location requests on the capture WiFi return the coordinates below. Clear the coordinates to restore real location."
+msgstr "启用后，iPhone 连接采集 WiFi 并刷新定位时返回下方坐标。清空经纬度可恢复真实定位。"
+
+msgid "Set valid latitude and longitude before enabling"
+msgstr "开启前请先设置有效的经纬度"
+
+msgid "Latitude"
+msgstr "纬度"
+
+msgid "Range -90 to 90, for example 22.544577. Leave empty to keep the real location."
+msgstr "范围 -90 到 90，例如 22.544577。清空后保持真实定位。"
+
+msgid "Latitude is required when location rewriting is enabled"
+msgstr "启用定位改写时必须填写纬度"
+
+msgid "Enter latitude between -90 and 90"
+msgstr "纬度必须在 -90 到 90 之间"
+
+msgid "Longitude"
+msgstr "经度"
+
+msgid "Range -180 to 180, for example 113.94114. Leave empty to keep the real location."
+msgstr "范围 -180 到 180，例如 113.94114。清空后保持真实定位。"
+
+msgid "Longitude is required when location rewriting is enabled"
+msgstr "启用定位改写时必须填写经度"
+
+msgid "Enter longitude between -180 and 180"
+msgstr "经度必须在 -180 到 180 之间"
+
+msgid "Accuracy (meters)"
+msgstr "精度（米）"
+
+msgid "Accuracy written to location responses, default 25 m."
+msgstr "写入定位响应的精度，默认 25 米。"
+
+msgid "Offset radius (meters)"
+msgstr "扰动半径（米）"
+
+msgid "0 disables offsetting; when greater than 0 each response is randomly offset within this radius."
+msgstr "0 表示不扰动；大于 0 时每次响应在半径内随机偏移。"
+
+msgid "Location rewrite: %d"
+msgstr "定位改写：%d 次"
+
+msgid "Location"
+msgstr "定位"
+
+msgid "Invalid latitude"
+msgstr "无效的纬度"
+
+msgid "Invalid longitude"
+msgstr "无效的经度"
+
+msgid "Location coordinates not set"
+msgstr "未设置定位坐标"
+
+msgid "Search a place, e.g. Shenzhen Bay Park"
+msgstr "搜索地点，例如：深圳湾公园"
+
+msgid "Looking up address…"
+msgstr "正在获取详细位置…"
+
+msgid "Could not look up address"
+msgstr "未能获取详细地址"
+
+msgid "Location rewriting on"
+msgstr "定位已开启"
+
+msgid "Location rewriting off"
+msgstr "定位已关闭"
+
+msgid "Turn location off"
+msgstr "关闭定位"
+
+msgid "Turn location on"
+msgstr "开启定位"
+
+msgid "Target: %s, %s"
+msgstr "目标：%s, %s"
+
+msgid "Rewritten %d times"
+msgstr "已改写 %d 次"
+
+msgid "Capture service is not running"
+msgstr "抓包服务未运行"
+
+msgid "Select a valid location first"
+msgstr "请先选择有效位置"
+
+msgid "Failed to turn location on: %s"
+msgstr "开启失败：%s"
+
+msgid "Failed to turn location off: %s"
+msgstr "关闭失败：%s"
+
+msgid "Google map tiles failed to load; you can still enter latitude and longitude below."
+msgstr "Google 地图瓦片加载失败，仍可在下方手动输入经纬度。"
+
+msgid "Map failed to load; you can still enter latitude and longitude below."
+msgstr "地图加载失败，仍可在下方手动输入经纬度。"
+
+msgid "Enter a place to search."
+msgstr "请输入要搜索的地点。"
+
+msgid "Searching…"
+msgstr "搜索中…"
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "Location not found: %s"
+msgstr "未找到地点：%s"
+
+msgid "Search result has no valid coordinates."
+msgstr "搜索结果没有有效经纬度。"
+
+msgid "Search failed; check the network or enter coordinates manually."
+msgstr "搜索失败，请检查网络或手动输入经纬度。"
+
+msgid "Pick a point on the map or enter latitude/longitude, then click \"Turn location on\" at the top right. Turning it off clears the coordinates and disables rewriting. Map tiles use Google Maps; place search uses OpenStreetMap Nominatim."
+msgstr "在地图上选点或输入经纬度后，点击右上角“开启定位”生效；关闭定位会自动清除坐标并停用。地图底图使用 Google Maps 瓦片；地点搜索使用 OpenStreetMap Nominatim。"
+
+msgid "0 disables offsetting"
+msgstr "0 表示不扰动"
+
+msgid "After clicking \"Turn location on\", make sure capture is enabled on the Capture page; connect the iPhone to the capture WiFi and refresh location."
+msgstr "点击右上角“开启定位”后，请确认“抓包”页面的捕获服务已启用；iPhone 连接采集 WiFi 后刷新定位即可。"
+
+msgid "Only Apple Wi-Fi / cell network location is changed; GPS hardware location is unaffected."
+msgstr "仅修改 Apple 的 Wi-Fi / 基站网络定位，不会修改 GPS 硬件定位。"
+
+msgid "Turning location off clears the coordinates, disables rewriting and restores real location."
+msgstr "关闭定位会自动清除坐标、停用改写并恢复真实定位。"

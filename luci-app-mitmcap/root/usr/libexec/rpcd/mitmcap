@@ -45,6 +45,13 @@ status() {
 	wifi_state
 	json_init
 	json_add_boolean enabled "$(uci -q get mitmcap.main.enabled || echo 0)"
+	reloc_enabled=$(uci -q get mitmcap.reloc.enabled || echo 0)
+	if [ "$reloc_enabled" = 1 ]; then
+		reloc_lat=$(uci -q get mitmcap.reloc.latitude)
+		reloc_lon=$(uci -q get mitmcap.reloc.longitude)
+		valid_coord "$reloc_lat" -90 90 && valid_coord "$reloc_lon" -180 180 || reloc_enabled=0
+	fi
+	json_add_boolean reloc_enabled "$reloc_enabled"
 	pid=$(cat "$RUN_DIR/pid" 2>/dev/null)
 	running=0
 	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
@@ -61,6 +68,7 @@ status() {
 	json_add_int clients "$clients"
 	json_add_string setup "$(cat "$RUN_DIR/setup.state" 2>/dev/null)"
 	json_add_string stats "$(cat "$RUN_DIR/status.json" 2>/dev/null)"
+	json_add_string reloc "$(cat "$RUN_DIR/reloc-status.json" 2>/dev/null)"
 	json_dump
 }
 
@@ -122,6 +130,43 @@ set_enabled() {
 	reply 1 ''
 }
 
+valid_coord() { # value min max
+	printf '%s' "$1" | grep -Eq '^-?[0-9]+([.][0-9]+)?$' || return 1
+	awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit !(v >= lo && v <= hi) }'
+}
+
+set_reloc() {
+	json_load "$1"
+	json_get_vars enabled latitude longitude accuracy random_radius
+	[ "$enabled" = 1 ] || enabled=0
+	if [ -n "$latitude" ] || [ -n "$longitude" ]; then
+		valid_coord "$latitude" -90 90 || { reply 0 'Invalid latitude'; return; }
+		valid_coord "$longitude" -180 180 || { reply 0 'Invalid longitude'; return; }
+	fi
+	if [ "$enabled" = 1 ]; then
+		[ -n "$latitude" ] && [ -n "$longitude" ] || { reply 0 'Location coordinates not set'; return; }
+	fi
+	case "$accuracy" in ''|*[!0-9]*) accuracy=25 ;; esac
+	if [ "$accuracy" -lt 1 ] 2>/dev/null || [ "$accuracy" -gt 100000 ] 2>/dev/null; then accuracy=25; fi
+	case "$random_radius" in ''|*[!0-9.]*|*.*.*) random_radius=0 ;; esac
+	awk -v v="$random_radius" 'BEGIN { exit !(v >= 0 && v <= 100000) }' || random_radius=0
+	uci set mitmcap.reloc=reloc
+	uci set mitmcap.reloc.enabled="$enabled"
+	uci set mitmcap.reloc.accuracy="$accuracy"
+	uci set mitmcap.reloc.random_radius="$random_radius"
+	if [ -n "$latitude" ] && [ -n "$longitude" ]; then
+		uci set mitmcap.reloc.latitude="$latitude"
+		uci set mitmcap.reloc.longitude="$longitude"
+	else
+		uci -q delete mitmcap.reloc.latitude
+		uci -q delete mitmcap.reloc.longitude
+	fi
+	uci commit mitmcap
+	rm -f "$RUN_DIR/reloc-status.json"
+	/etc/init.d/mitmcap reload </dev/null >/dev/null 2>&1
+	reply 1 ''
+}
+
 set_wifi_enabled() {
 	json_load "$1"
 	json_get_var enabled enabled
@@ -168,7 +213,7 @@ text() { # field content
 
 	case "$1" in
 	list)
-		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"set_wifi_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
+		echo '{"status":{},"wifi_get":{},"token":{},"log":{},"clear":{},"set_enabled":{"enabled":true},"set_reloc":{"enabled":true,"latitude":"","longitude":"","accuracy":25,"random_radius":0},"set_wifi_enabled":{"enabled":true},"wifi_set":{"ssid":"","key":"","radio":""}}'
 		;;
 	call)
 		read -r input
@@ -177,6 +222,7 @@ text() { # field content
 			wifi_get) wifi_get ;;
 			wifi_set) wifi_set "$input" ;;
 			set_enabled) set_enabled "$input" ;;
+			set_reloc) set_reloc "$input" ;;
 			set_wifi_enabled) set_wifi_enabled "$input" ;;
 			clear) clear_flows ;;
 			token) text token "$(cat "$RUN_DIR/token" 2>/dev/null)" ;;

@@ -1,6 +1,13 @@
 #!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] && exit 0
 . /lib/functions.sh
+if [ -f /etc/config/mitmcap ] && ! uci -q get mitmcap.reloc >/dev/null; then
+	uci set mitmcap.reloc=reloc
+	uci set mitmcap.reloc.enabled='0'
+	uci set mitmcap.reloc.accuracy='25'
+	uci set mitmcap.reloc.random_radius='0'
+	uci commit mitmcap
+fi
 group_exists mitmcap || group_add_next mitmcap >/dev/null
 user_exists mitmcap || user_add mitmcap '' "$(grep '^mitmcap:' /etc/group | cut -d: -f3)" mitmcap /var/run/mitmcap /bin/false
 rm -rf /tmp/luci-indexcache.* /tmp/luci-modulecache

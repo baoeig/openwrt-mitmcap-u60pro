@@ -17,7 +17,7 @@ finish() {
 		kill "$child" 2>/dev/null
 		wait "$child" 2>/dev/null
 	fi
-	rm -f "$RUN_DIR/pid" "$RUN_DIR/status.json"
+	rm -f "$RUN_DIR/pid" "$RUN_DIR/status.json" "$RUN_DIR/reloc-status.json"
 	exit "$1"
 }
 trap 'finish 0' TERM INT HUP

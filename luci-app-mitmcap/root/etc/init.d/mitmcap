@@ -16,6 +16,7 @@ append_host() { ignore_hosts="$ignore_hosts${ignore_hosts:+ }$1"; }
 
 start_service() {
 	local enabled ports auto_passthrough max_flows max_mem body_limit save_dir save_max
+	local reloc_enabled reloc_lat reloc_lon reloc_acc reloc_radius
 	local ignore_hosts='' proxy_ip lan_ip device
 
 	config_load mitmcap
@@ -42,6 +43,11 @@ start_service() {
 	config_get body_limit main body_limit 1
 	config_get save_dir main save_dir ''
 	config_get save_max main save_max 1024
+	config_get_bool reloc_enabled reloc enabled 0
+	config_get reloc_lat reloc latitude ''
+	config_get reloc_lon reloc longitude ''
+	config_get reloc_acc reloc accuracy 25
+	config_get reloc_radius reloc random_radius 0
 	config_list_foreach main ignore_host append_host
 
 	mkdir -p "$RUN_DIR" /etc/mitmcap/ca
@@ -64,7 +70,10 @@ start_service() {
 		MITMCAP_PORTS="$ports" MITMCAP_IGNORE_HOSTS="$ignore_hosts" \
 		MITMCAP_AUTO_PASSTHROUGH="$auto_passthrough" \
 		MITMCAP_MAX_FLOWS="$max_flows" MITMCAP_MAX_MEM="$max_mem" MITMCAP_BODY_LIMIT="$body_limit" \
-		MITMCAP_SAVE_DIR="$save_dir" MITMCAP_SAVE_MAX="$save_max"
+		MITMCAP_SAVE_DIR="$save_dir" MITMCAP_SAVE_MAX="$save_max" \
+		MITMCAP_RELOC_ENABLED="$reloc_enabled" MITMCAP_RELOC_LAT="$reloc_lat" \
+		MITMCAP_RELOC_LON="$reloc_lon" MITMCAP_RELOC_ACC="$reloc_acc" \
+		MITMCAP_RELOC_RADIUS="$reloc_radius"
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 15
 	procd_set_param stdout 1

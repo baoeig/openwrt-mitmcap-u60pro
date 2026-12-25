@@ -10,6 +10,11 @@
 		"order": 10,
 		"action": { "type": "view", "path": "mitmcap/capture" }
 	},
+	"admin/services/mitmcap/locate": {
+		"title": "Location",
+		"order": 15,
+		"action": { "type": "view", "path": "mitmcap/locate-v7" }
+	},
 	"admin/services/mitmcap/settings": {
 		"title": "Capture Settings",
 		"order": 20,
