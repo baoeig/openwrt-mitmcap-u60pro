@@ -12,7 +12,7 @@ ROOT=$PWD
 MITM_REPO=https://github.com/mitmproxy/mitmproxy.git
 MITM_COMMIT=70c61f8cb4a237e645400471307cbd97f5af0a4a
 MITM_PR=8731
-RUNTIME_VERSION=13.0.0_pre20261218-r2
+RUNTIME_VERSION=13.0.0_pre20261218-r3
 APP_VERSION=2.0.0-r17
 RUST=1.98.0
 RS_VERSION=0.12.16
@@ -72,6 +72,12 @@ assemble() { # A wheel is just a zip, so unpacking is enough; bytecode is platfo
 	local whl
 	for whl in build/wheels/*.whl; do unzip -q -o "$whl" -d "$SITE"; done
 	rm -rf "$SITE"/*.data
+	# Upstream index.html carries a stale dev-only stylesheet link that 404s; the hashed CSS is linked separately.
+	local index="$SITE/mitmproxy/tools/web/index.html"
+	if [ -f "$index" ] && grep -q 'src/css/vendor.less' "$index"; then
+		grep -v 'src/css/vendor.less' "$index" > "$index.tmp"
+		mv "$index.tmp" "$index"
+	fi
 	cp -R runtime/mitmproxy_linux "$SITE/"
 	# OpenWrt's Python drops the standard library module webbrowser, but mitmweb imports it at startup.
 	cp "$(uv run --no-project --python 3.13 python -c 'import webbrowser; print(webbrowser.__file__)')" "$SITE/"
